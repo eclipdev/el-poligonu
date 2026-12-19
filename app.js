@@ -153,23 +153,51 @@ const fX = new OneEuro(1.4, .012), fY = new OneEuro(1.4, .012), fD = new OneEuro
 
 let maskA = null, maskB = null, AW = 256, AH = 144;
 const hand = {
-  src: 'yok', present: false, sx: 0, sy: 0, D: .42, lastSeen: -9, lm: null,
+  src: 'yok', present: false, sx: 0, sy: 0, D: .42, lastSeen: -9, lastLm: -9, lmBox: null, areaLm: 0, lm: null,
   bend: 0, trig: false, open: false, cant: 0, kArea: 0, off: { x: 0, y: 0 }, blob: null,
 };
 let bendRef = 30, openFrames = 0, lum = .5, lastRes = performance.now();
 const toA = (X, Y) => ({ u: (X - vox) / vs * AW / VW, v: (Y - voy) / vs * AH / VH });
+const fromV = (x, y) => ({ x: x * vs + vox, y: y * vs + voy });
 const fromA = (u, v) => ({ x: u / AW * VW * vs + vox, y: v / AH * VH * vs + voy });
 
+// El algılayıcı kareyi 192 piksele küçültür; kol uzatılınca el orada kaybolur.
+// Bu yüzden elin çevresinden (ya da ararken ortadan) kare bir parça kesip büyütüyoruz.
+let scanStep = 0, lastCrop = null;
+function pickCrop(now) {
+  const ts = now / 1000;
+  if (ts - hand.lastLm < .6 && hand.lmBox) {
+    const b = hand.lmBox; // video pikseli
+    const want = Math.max(VH * .45, Math.min(VH, Math.max(b.w, b.h) * 2.4));
+    const L = lastCrop;
+    // çerçeve sabit kalsın: el içerideyse ve boyut uygunsa aynı kırpmayı kullan (algılayıcı izlemeye devam eder)
+    if (L && L.track && b.cx - b.w / 2 > L.x + L.w * .08 && b.cx + b.w / 2 < L.x + L.w * .92 && b.cy - b.h / 2 > L.y + L.h * .08 && b.cy + b.h / 2 < L.y + L.h * .92 && want / L.w > .7 && want / L.w < 1.35) return L;
+    return { x: b.cx - want / 2, y: b.cy - want / 2, w: want, h: want, track: true };
+  }
+  // ararken sırayla: tüm kare, sol yarı, sağ yarı, ortanın altı
+  const steps = [[0, 0, 0], [.29, .5, 1], [.71, .5, 1], [.5, .62, .75]];
+  const [fx, fy, f] = steps[scanStep++ % steps.length];
+  if (!f) return { x: 0, y: 0, w: VW, h: VH, full: true };
+  const size = VH * f;
+  return { x: VW * fx - size / 2, y: VH * fy - size / 2, w: size, h: size };
+}
 function sendFrame(now) {
   if (!wReady || wBusy || video.readyState < 2) return;
   wBusy = true;
-  // maske için: elin beklenen yeri, yumruk yarıçapı, kunduz kuyruğu çizgisi
-  const recent = now / 1000 - hand.lastSeen < 1.5;
-  const ctr = recent ? toA(hand.sx - hand.off.x, hand.sy - hand.off.y) : null;
+  const c = pickCrop(now);
+  if (!c.full) { c.x = Math.round(Math.max(0, Math.min(VW - c.w, c.x))); c.y = Math.round(Math.max(0, Math.min(VH - c.h, c.y))); c.w = Math.round(Math.min(c.w, VW)); c.h = Math.round(Math.min(c.h, VH)); }
+  lastCrop = c;
+  // maske için: elin beklenen yeri, yumruk yarıçapı, kunduz kuyruğu çizgisi (yalnızca el yeni görüldüyse)
+  const fresh = now / 1000 - hand.lastLm < .8;
+  const ctr = fresh ? toA(hand.sx - hand.off.x, hand.sy - hand.off.y) : null;
   const rr = .125 * Fs / hand.D / vs * AW / VW;
   const beaver = hand.beaverS ? toA(hand.beaverS.x, hand.beaverS.y) : null;
-  createImageBitmap(video, { resizeWidth: 640, resizeHeight: Math.round(640 * VH / VW), resizeQuality: 'low' }).then(bmp => {
-    worker.postMessage({ type: 'frame', bmp, ts: performance.now(), ctr, rr, beaver, up: hand.upS || { x: 0, y: -1 } }, [bmp]);
+  const side = c.full ? 480 : 320;
+  Promise.all([
+    createImageBitmap(video, c.x, c.y, c.w, c.h, { resizeWidth: c.full ? side : side, resizeHeight: c.full ? Math.round(side * VH / VW) : side, resizeQuality: 'medium' }),
+    createImageBitmap(video, { resizeWidth: 256, resizeHeight: Math.round(256 * VH / VW), resizeQuality: 'low' }),
+  ]).then(([bmp, full]) => {
+    worker.postMessage({ type: 'frame', bmp, full, crop: { x: c.x / VW, y: c.y / VH, w: c.w / VW, h: c.h / VH }, ts: performance.now(), ctr, rr, beaver, up: hand.upS || { x: 0, y: -1 } }, [bmp, full]);
   }).catch(() => { wBusy = false; });
 }
 
@@ -185,6 +213,10 @@ function onResult(e) {
   let meas = null;
   if (r.lm) {
     const P = r.lm.map(toScreen); hand.lm = P;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const q of r.lm) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+    hand.lmBox = { cx: (x0 + x1) / 2 * VW, cy: (y0 + y1) / 2 * VH, w: (x1 - x0) * VW, h: (y1 - y0) * VH };
+    hand.lastLm = ts;
     const c = [0, 5, 9, 13, 17].reduce((a, i) => ({ x: a.x + P[i].x / 5, y: a.y + P[i].y / 5 }), { x: 0, y: 0 });
     const d3 = (a, b) => Math.hypot(P[a].x - P[b].x, P[a].y - P[b].y, P[a].z - P[b].z);
     meas = { x: c.x, y: c.y, D: (Fs * .09 / d3(0, 9) + Fs * .075 / d3(5, 17)) / 2 };
@@ -202,14 +234,17 @@ function onResult(e) {
 
   const blob = r.blob ? { ...fromA(r.blob.u, r.blob.v), area: r.blob.cnt * (VW * vs / AW) ** 2 } : null;
   hand.blob = blob;
-  const recent = ts - hand.lastSeen < 1.5;
+  const fresh = ts - hand.lastLm < .8;
   if (meas) {
     if (blob) {
+      hand.areaLm = blob.area;
       hand.off.x += (meas.x - blob.x - hand.off.x) * .15; hand.off.y += (meas.y - blob.y - hand.off.y) * .15;
       const k = meas.D * Math.sqrt(blob.area); hand.kArea = hand.kArea ? hand.kArea + (k - hand.kArea) * .15 : k;
     }
     hand.src = 'eklem';
-  } else if (recent && blob) {
+  } else if (fresh && blob && hand.areaLm && blob.area > hand.areaLm * .45 && blob.area < hand.areaLm * 2.2
+             && Math.hypot(blob.x + hand.off.x - hand.sx, blob.y + hand.off.y - hand.sy) < .2 * Fs / hand.D) {
+    // eklemler kısa süre kaybolduysa ten rengiyle köprü kur (en fazla 0,8 s)
     meas = { x: blob.x + hand.off.x, y: blob.y + hand.off.y, D: hand.kArea ? hand.kArea / Math.sqrt(blob.area) : Fs * .092 / Math.sqrt(blob.area) };
     hand.src = 'renk';
   }
@@ -383,7 +418,11 @@ $('mouseBtn').onclick = () => { audio(); mouseMode = true; startGame('free'); ti
 // ---------- döngü ----------
 let prev = performance.now(), lastVid = -1;
 const PR = window.__prof = { bg: 0, an: 0, w: 0, h: 0, g: 0, n: 0 }; let _t = 0; const tk = k => { const n = performance.now(); PR[k] += n - _t; _t = n; };
+let lastDraw = 0;
 function loop(now) {
+  // kamera 30 kare veriyor: daha sık çizmek GPU'yu el algılamadan çalar
+  if (now - lastDraw < 30) { requestAnimationFrame(loop); return; }
+  lastDraw = now;
   const dt = Math.min(.05, (now - prev) / 1000) || .016; prev = now;
   _t = performance.now(); PR.n++;
   fit();
@@ -464,6 +503,7 @@ function loop(now) {
 }
 
 function drawDbg() {
+  if (lastCrop) { const a = fromV(lastCrop.x, lastCrop.y), b = fromV(lastCrop.x + lastCrop.w, lastCrop.y + lastCrop.h); fx.strokeStyle = '#f0f'; fx.lineWidth = 2; fx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y); }
   if (hand.lm) { fx.fillStyle = '#3f6'; for (const p of hand.lm) { fx.beginPath(); fx.arc(p.x, p.y, 3, 0, 7); fx.fill(); } }
   if (hand.present) { fx.strokeStyle = '#ff0'; fx.lineWidth = 2; fx.beginPath(); fx.arc(hand.sx, hand.sy, 10, 0, 7); fx.stroke(); }
   if (hand.blob) { fx.strokeStyle = '#0ff'; fx.beginPath(); fx.arc(hand.blob.x, hand.blob.y, 6, 0, 7); fx.stroke(); }

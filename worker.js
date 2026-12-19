@@ -30,13 +30,14 @@ async function init(cpu) {
 const ycc = (R, G, B) => [128 - .1687 * R - .3313 * G + .5 * B, 128 + .5 * R - .4187 * G - .0813 * B];
 
 function frame(m) {
-  const { bmp, ts, ctr, rr, beaver, up } = m;
-  size(Math.round(AW * bmp.height / bmp.width));
+  const { bmp, full, crop, ts, ctr, rr, beaver, up } = m;
+  size(Math.round(AW * full.height / full.width));
   let lm = null;
   const t0 = performance.now();
-  if (lmk) { const r = lmk.detectForVideo(bmp, ts); if (r.landmarks && r.landmarks.length) lm = r.landmarks[0].map(p => ({ x: p.x, y: p.y, z: p.z })); }
+  if (lmk) { const r = lmk.detectForVideo(bmp, ts); if (r.landmarks && r.landmarks.length) lm = r.landmarks[0].map(p => ({ x: crop.x + p.x * crop.w, y: crop.y + p.y * crop.h, z: p.z * crop.w })); }
+  bmp.close();
   const det = performance.now() - t0;
-  cx.drawImage(bmp, 0, 0, AW, AH); bmp.close();
+  cx.drawImage(full, 0, 0, AW, AH); full.close();
   const px = cx.getImageData(0, 0, AW, AH).data;
 
   let ls = 0; for (let i = 0; i < px.length; i += 64) ls += px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11;
@@ -55,7 +56,7 @@ function frame(m) {
     }
     if (n) { const a = skin.learned ? .1 : .6; skin.cb += (cb / n - skin.cb) * a; skin.cr += (cr / n - skin.cr) * a; skin.tol = 13; skin.learned = true; }
     center = { u: cu, v: cvv };
-  } else if (ctr) center = ctr;
+  } else if (ctr && skin.learned) center = ctr;
 
   // maske: A = elin tamamı, B = kabzayı saran kısım (kunduz kuyruğunun altı)
   const A = imA.data, B = imB.data; A.fill(0); B.fill(0);
@@ -69,7 +70,7 @@ function frame(m) {
       const k = (v * AW + u) * 4, R = px[k], G = px[k + 1], Bb = px[k + 2];
       if (.299 * R + .587 * G + .114 * Bb < 30) continue;
       const [cb, cr] = ycc(R, G, Bb);
-      if (Math.abs(cb - skin.cb) > skin.tol || Math.abs(cr - skin.cr) > skin.tol) continue;
+      if (cr - cb < 16 || Math.abs(cb - skin.cb) > skin.tol || Math.abs(cr - skin.cr) > skin.tol) continue; // beyaz ve gri yüzeyler ten sayılmaz
       A[k + 3] = 255; cnt++; su += u; sv += v;
       if (beaver && (u - beaver.u) * up.x + (v - beaver.v) * up.y < 0) B[k + 3] = 255;
     }
@@ -85,6 +86,6 @@ onmessage = async e => {
     try { postMessage({ type: 'ready', deleg: await init(m.cpu) }); }
     catch (err) { postMessage({ type: 'error', msg: String(err && err.message || err) }); }
   } else if (m.type === 'frame') {
-    try { frame(m); } catch (err) { try { m.bmp.close(); } catch {} postMessage({ type: 'res', lm: null, blob: null, lum: .5, det: 0, err: String(err && err.message || err) }); }
+    try { frame(m); } catch (err) { try { m.bmp.close(); m.full.close(); } catch {} postMessage({ type: 'res', lm: null, blob: null, lum: .5, det: 0, err: String(err && err.message || err) }); }
   }
 };
