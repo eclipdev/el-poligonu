@@ -131,25 +131,50 @@ function makeGong() {
   return t;
 }
 
+// ---------- refleks plakası (yükselip inen yuvarlak çelik) ----------
+export function makePlate(radius = .15) {
+  const grp = new THREE.Group();
+  const post = new THREE.Mesh(new THREE.BoxGeometry(.04, 1, .04), steelDark); post.position.y = -.5; grp.add(post);
+  const T = canvasTex(128, 128, x => { x.fillStyle = '#f2efe6'; x.fillRect(0, 0, 128, 128); x.strokeStyle = '#ff7a1a'; x.lineWidth = 10; x.beginPath(); x.arc(64, 64, 52, 0, 7); x.stroke(); });
+  const geo = new THREE.CylinderGeometry(radius, radius, .012, 32); geo.rotateX(Math.PI / 2);
+  const mat = new THREE.MeshStandardMaterial({ map: T.t, roughness: .5, metalness: .3 });
+  const plate = new THREE.Mesh(geo, mat); plate.castShadow = true; grp.add(plate);
+  const t = {
+    kind: 'plate', grp, mesh: plate, up: 0, want: 0, alive: false, hitAt: 0, born: 0,
+    hit() { if (!this.alive) return { zone: 'plaka', pts: 0, steel: true }; this.alive = false; this.want = 0; this.hitAt = performance.now(); return { zone: 'plaka', pts: 5, steel: true }; },
+    show(now) { this.alive = true; this.want = 1; this.born = now; },
+    hide() { this.alive = false; this.want = 0; },
+    update(dt) { this.up += (this.want - this.up) * Math.min(1, dt * 14); grp.scale.y = Math.max(.001, this.up); plate.visible = this.up > .05; },
+    reset() { this.hide(); this.up = 0; },
+  };
+  plate.userData.t = t;
+  return t;
+}
+
 // ---------- alan ----------
-export function buildRange(scene) {
+// opts: floor (göz ile zemin arası, m), layout [[tür, x, z], ...], lights, shadowFloor, face [x, z] (hedeflerin baktığı nokta)
+export function buildRange(scene, opts = {}) {
+  const FL = opts.floor ?? FLOOR, face = opts.face || [0, 0];
   const world = new THREE.Group(); scene.add(world);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ opacity: .32 }));
-  floor.rotation.x = -Math.PI / 2; floor.position.y = -FLOOR; floor.receiveShadow = true; world.add(floor);
-  const sun = new THREE.DirectionalLight(0xffffff, 1.8); sun.position.set(-4, 9, 3); sun.castShadow = true;
-  sun.shadow.mapSize.set(512, 512); Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: .5, far: 40 });
-  sun.target.position.set(0, -FLOOR, -10); world.add(sun, sun.target);
-  world.add(new THREE.HemisphereLight(0xf2f4ff, 0x5a4a3a, 1.1));
+  let floor = null;
+  if (opts.shadowFloor !== false) {
+    floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ opacity: .32 }));
+    floor.rotation.x = -Math.PI / 2; floor.position.y = -FL; floor.receiveShadow = true; world.add(floor);
+  }
+  if (opts.lights !== false) {
+    const sun = new THREE.DirectionalLight(0xffffff, 1.8); sun.position.set(-4, 9, 3); sun.castShadow = true;
+    sun.shadow.mapSize.set(512, 512); Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: .5, far: 40 });
+    sun.target.position.set(0, -FL, -10); world.add(sun, sun.target);
+    world.add(new THREE.HemisphereLight(0xf2f4ff, 0x5a4a3a, 1.1));
+  }
 
   const targets = [];
-  const place = (t, x, z) => { t.grp.position.set(x, -FLOOR, z); t.grp.lookAt(0, -FLOOR, 0); world.add(t.grp); targets.push(t); };
-  let scale = 1;
-  const layout = [['paper', -.9, -5], ['paper', 1.1, -6.5], ['popper', -2.1, -9], ['popper', 0, -10], ['popper', 2.1, -9], ['gong', .9, -14]];
+  const place = (t, x, z) => { t.grp.position.set(x, -FL, z); t.grp.lookAt(face[0], -FL, face[1]); world.add(t.grp); targets.push(t); };
+  const layout = opts.layout || [['paper', -.9, -5], ['paper', 1.1, -6.5], ['popper', -2.1, -9], ['popper', 0, -10], ['popper', 2.1, -9], ['gong', .9, -14]];
   for (const [k, x, z] of layout) place(k === 'paper' ? makeIPSC() : k === 'popper' ? makePopper() : makeGong(), x, z);
 
   function setScale(s) {
-    scale = s;
-    targets.forEach((t, i) => { const [, x, z] = layout[i]; t.grp.position.set(x * s, -FLOOR, z * s); t.grp.lookAt(0, -FLOOR, 0); });
+    targets.forEach((t, i) => { const [, x, z] = layout[i]; t.grp.position.set(x * s, -FL, z * s); t.grp.lookAt(face[0], -FL, face[1]); });
   }
   return {
     world, floor, targets, setScale,
