@@ -6,31 +6,36 @@
 <title>El silahı poligonu</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;800&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <style>
 *{box-sizing:border-box;margin:0}
-html,body{height:100%;background:#2b0a3d;color:#fff;font-family:Rubik,system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none}
+html,body{height:100%;background:#15181c;color:#fff;font-family:Rubik,system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none}
 video{position:fixed;opacity:0;pointer-events:none;width:1px;height:1px}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #gl,#fg{pointer-events:none}
 #hud{position:fixed;inset:0;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) 14px 14px;display:flex;justify-content:space-between;align-items:flex-start;font-weight:800;text-shadow:0 2px 6px #000a}
 #hud .big{font-size:30px;line-height:1}
 #hud small{display:block;font-size:12px;font-weight:500;opacity:.85}
-#lives span{display:inline-block;width:18px;height:18px;border-radius:50%;background:#ff5a1f;margin-left:4px;box-shadow:0 0 0 2px #fff}
+#lives span{display:inline-block;width:16px;height:16px;border-radius:50%;background:#e8b04a;margin-left:4px;box-shadow:0 0 0 2px #fff}
 #lives span.off{background:transparent}
-#ammo{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:5px;pointer-events:none}
-#ammo i{width:12px;height:12px;border-radius:50%;background:#ffd23f;box-shadow:0 0 0 2px #0006}
+#ammo{position:fixed;left:14px;bottom:max(16px,env(safe-area-inset-bottom));display:flex;gap:3px;pointer-events:none;flex-wrap:wrap;max-width:200px}
+#ammo i{width:6px;height:16px;border-radius:3px 3px 1px 1px;background:#e8b04a;box-shadow:0 0 0 1px #0008}
 #ammo i.off{background:#fff3}
-#tip{position:fixed;left:50%;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 26px);transform:translateX(-50%);font-weight:500;font-size:15px;background:#000a;padding:6px 12px;border-radius:20px;white-space:nowrap;pointer-events:none}
-#menu{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,#ff5a1f 0,#c2185b 45%,#3a0d4f 100%);padding:20px;text-align:center;overflow:auto}
-#menu h1{font-size:clamp(34px,9vw,56px);line-height:1.02;font-weight:800}
-#menu p{max-width:440px;margin:14px auto;font-size:16px;line-height:1.5}
-#menu ol{text-align:left;max-width:380px;margin:16px auto;padding-left:22px;font-size:15px;line-height:1.6}
-#menu button{font:800 20px Rubik,sans-serif;padding:14px 34px;border:0;border-radius:40px;background:#ffd23f;color:#2b0a3d;cursor:pointer;min-height:48px}
+#tip{position:fixed;left:50%;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 8px);transform:translateX(-50%);font-weight:500;font-size:15px;background:#000b;padding:6px 12px;border-radius:20px;white-space:nowrap;pointer-events:none}
+#menu{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(160deg,#2a2f36 0,#15181c 60%);padding:20px;text-align:center;overflow:auto}
+#menu h1{font-size:clamp(34px,8vw,52px);line-height:1.02;font-weight:800}
+#menu h1 em{font-style:normal;color:#e8b04a}
+#menu p{max-width:460px;margin:12px auto;font-size:16px;line-height:1.5;opacity:.9}
+#menu ol{text-align:left;max-width:420px;margin:14px auto;padding-left:22px;font-size:15px;line-height:1.55}
+#menu button{font:800 19px Rubik,sans-serif;padding:13px 30px;border:0;border-radius:40px;background:#e8b04a;color:#15181c;cursor:pointer;min-height:48px}
 #menu button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #menu .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px}
-#menu .ghost{background:#fff2;color:#fff;font-size:15px;padding:10px 18px}
+#menu .ghost{background:#ffffff1f;color:#fff;font-size:14px;padding:9px 16px}
+#menu label{font-size:14px;display:inline-flex;align-items:center;gap:8px}
+#menu input[type=range]{width:160px}
 #status{margin-top:12px;font-size:14px;min-height:20px;opacity:.9}
-#back{position:fixed;right:14px;bottom:max(14px,env(safe-area-inset-bottom));font:800 14px Rubik,sans-serif;background:#0008;color:#fff;border:0;border-radius:20px;padding:10px 14px;min-height:44px}
+#credit{margin-top:14px;font-size:12px;opacity:.6}
+#back{position:fixed;right:14px;bottom:max(14px,env(safe-area-inset-bottom));font:800 14px Rubik,sans-serif;background:#000a;color:#fff;border:0;border-radius:20px;padding:10px 14px;min-height:44px}
 .hide{display:none!important}
 </style>
 </head>
@@ -49,104 +54,159 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <button id="back" class="hide">Menü</button>
 <div id="menu">
   <div>
-    <h1>El silahı<br>poligonu</h1>
-    <p>Elini kameraya göster: avucuna bir boya tabancası oturur, parmakların kabzayı kavrar.</p>
+    <h1>El silahı <em>poligonu</em></h1>
+    <p>Tableti sol elinle tut, sağ elini arka kameranın önüne uzat. Elinde tabanca belirir; gez ile arpacığı hizalayıp hedefi vur.</p>
     <ol>
-      <li>İşaret parmağını ileri uzat, başparmağını yukarı kaldır, diğer parmakları kapat.</li>
-      <li>Ateş etmek için başparmağını işaret parmağına indir.</li>
-      <li>Şarjör bitince avucunu aç: dolar.</li>
-      <li>Hedef kaçarsa can gider. 3 can, 60 saniye.</li>
+      <li>Sağ elinle tabanca tutar gibi yumruk yap, işaret parmağın tetikte, elinin sırtı kameraya dönük olsun.</li>
+      <li>Arpacığı gezin ortasına, ikisini birlikte hedefe getir.</li>
+      <li>Ateş: işaret parmağını tetik çeker gibi bük.</li>
+      <li>Şarjör (17 mermi) bitince avucunu aç: dolar.</li>
     </ol>
     <div class="row">
       <button id="start">Başla</button>
-      <button id="free" class="ghost" style="font-size:17px">Sadece silahı dene</button>
+      <button id="free" class="ghost" style="font-size:17px">Serbest atış</button>
     </div>
     <div class="row" style="margin-top:12px">
-      <button class="ghost" id="flip">Kamera: ön</button>
+      <button class="ghost" id="flip">Kamera: arka</button>
+      <button class="ghost" id="trig">Tetik: işaret parmağı</button>
+      <button class="ghost" id="help">Nişan noktası: kapalı</button>
       <button class="ghost" id="dbgBtn">Eklem noktaları: kapalı</button>
-      <button class="ghost" id="mouseMode">Kamerasız dene</button>
+      <button class="ghost" id="mask">El maskesi: açık</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label>Kamera açısı <input type="range" id="fov" min="45" max="85" value="65"> <b id="fovv">65°</b></label>
     </div>
     <div id="status"></div>
+    <div id="credit">Tabanca modeli: mextie, Low-Poly Glock (CC0)</div>
   </div>
 </div>
 
 <script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 {
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d'), fg = $('fg'), fx = fg.getContext('2d'), video = $('cam');
 let W = 0, H = 0, DPR = 1;
 
-// ---------- 3D sahne ----------
+// ---------- ayarlar ----------
+let facing = 'environment', mirrored = false, showDbg = false, showHelp = false, useMask = true, trigMode = 'index', HFOV = 65;
+$('flip').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; $('flip').textContent = 'Kamera: ' + (facing === 'environment' ? 'arka' : 'ön'); };
+$('trig').onclick = () => { trigMode = trigMode === 'index' ? 'thumb' : 'index'; $('trig').textContent = 'Tetik: ' + (trigMode === 'index' ? 'işaret parmağı' : 'başparmak'); };
+$('help').onclick = () => { showHelp = !showHelp; $('help').textContent = 'Nişan noktası: ' + (showHelp ? 'açık' : 'kapalı'); };
+$('dbgBtn').onclick = () => { showDbg = !showDbg; $('dbgBtn').textContent = 'Eklem noktaları: ' + (showDbg ? 'açık' : 'kapalı'); };
+$('mask').onclick = () => { useMask = !useMask; $('mask').textContent = 'El maskesi: ' + (useMask ? 'açık' : 'kapalı'); };
+$('fov').oninput = e => { HFOV = +e.target.value; $('fovv').textContent = HFOV + '°'; };
+
+// ---------- 3D sahne (birim: metre, kamera orijinde -z'ye bakar) ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), alpha: true, antialias: true });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
-const cam3 = new THREE.OrthographicCamera(0, 1, 0, -1, -5000, 5000);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x553344, 1.6));
-const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-300, 500, 900); scene.add(sun);
-const rim = new THREE.DirectionalLight(0xffd2a0, 1.0); rim.position.set(600, -200, -400); scene.add(rim);
+const cam3 = new THREE.PerspectiveCamera(40, 1, .01, 200);
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a3020, 1.4));
+const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(-.3, 1, .6); scene.add(key);
+const fill = new THREE.DirectionalLight(0xffe0c0, .8); fill.position.set(.6, -.2, -.4); scene.add(fill);
 
 const resize = () => {
   DPR = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth || innerWidth; H = cv.clientHeight || innerHeight;
   for (const c of [cv, fg]) { c.width = W * DPR; c.height = H * DPR; }
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); fx.setTransform(DPR, 0, 0, DPR, 0, 0);
   renderer.setPixelRatio(DPR); renderer.setSize(W, H, false);
-  cam3.left = 0; cam3.right = W; cam3.top = 0; cam3.bottom = -H; cam3.updateProjectionMatrix();
 };
 addEventListener('resize', resize); resize();
 
-// oyuncak boya tabancası: birim = el boyu. x ileri (namlu), y yukarı (başparmak tarafı), z yan
-function makeGun() {
-  const g = new THREE.Group();
-  const M = (c, r = .45, m = .1) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
-  const blue = M(0x2f80ed, .35), navy = M(0x1b2f57, .6), yellow = M(0xffcc22, .3), black = M(0x161616, .5, .3), orange = M(0xff5a1f, .25), clear = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .1, transparent: true, opacity: .35 });
-  const add = (geo, mat, x, y, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
-  const rbox = (w, h, d) => { const s = new THREE.Shape(), r = Math.min(w, h) * .25; s.moveTo(-w / 2 + r, -h / 2); s.lineTo(w / 2 - r, -h / 2); s.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r); s.lineTo(w / 2, h / 2 - r); s.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2); s.lineTo(-w / 2 + r, h / 2); s.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r); s.lineTo(-w / 2, -h / 2 + r); s.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2); const e = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelThickness: .02, bevelSize: .02, bevelSegments: 2 }); e.translate(0, 0, -d / 2); return e; };
-  // gövde
-  add(rbox(1.05, .34, .2), blue, .28, .2);
-  add(rbox(.9, .07, .14), black, .3, .41);
-  // namlu
-  add(new THREE.CylinderGeometry(.075, .075, .8, 20), yellow, 1.12, .25, 0, 0, 0, Math.PI / 2);
-  add(new THREE.CylinderGeometry(.095, .095, .08, 20), black, 1.53, .25, 0, 0, 0, Math.PI / 2);
-  add(new THREE.CylinderGeometry(.09, .09, .05, 20), black, .78, .25, 0, 0, 0, Math.PI / 2);
-  // nişangah
-  add(new THREE.BoxGeometry(.05, .09, .04), black, 1.42, .36);
-  // boya haznesi
-  const hop = add(new THREE.SphereGeometry(.26, 24, 16), clear, .12, .72); hop.scale.set(1.25, .95, .85);
-  add(new THREE.CylinderGeometry(.07, .09, .18, 16), black, .12, .5);
-  for (let i = 0; i < 7; i++) { const a = i * 2.4; add(new THREE.SphereGeometry(.07, 12, 8), [orange, yellow, M(0x7cff4f, .3)][i % 3], .12 + Math.cos(a) * .15, .68 + (i % 3) * .06, Math.sin(a) * .1); }
-  // kabza
-  add(rbox(.27, .82, .19), navy, -.1, -.3, 0, 0, 0, -.28);
-  for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(.04, .07, .2), black, .03 - i * .07 + .1, -.2 - i * .2, 0, 0, 0, -.28);
-  // tetik ve korkuluk
-  add(new THREE.TorusGeometry(.14, .025, 8, 20, Math.PI * 1.2), black, .22, .02, 0, 0, 0, Math.PI * 1.05);
-  add(new THREE.BoxGeometry(.035, .14, .04), black, .2, -.02, 0, 0, 0, .2);
-  // gaz tüpü (dipçik)
-  add(new THREE.CylinderGeometry(.1, .1, .45, 18), M(0xd9d9d9, .25, .7), -.5, .1, 0, 0, 0, Math.PI / 2);
-  add(new THREE.CylinderGeometry(.06, .1, .05, 18), black, -.75, .1, 0, 0, 0, Math.PI / 2);
-  return g;
-}
-const gun = makeGun(), gunHolder = new THREE.Group(); gunHolder.add(gun); scene.add(gunHolder); gunHolder.visible = false;
-const MUZZLE = new THREE.Vector3(1.58, .25, 0);
+// tabanca: holder'ın orijini = elin başparmak-işaret parmağı arası (kabzanın üst arkası)
+// holder ekseni: x ileri (namlu), y yukarı, z sağ
+const holder = new THREE.Group(); scene.add(holder); holder.visible = false;
+const gun = new THREE.Group(); holder.add(gun);
+let slideNode = null, slideX0 = 0, MUZZLE = new THREE.Vector3(.17, .03, 0), gunReady = false;
 
-let facing = 'user', showDbg = false, mirrored = false;
-$('flip').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; $('flip').textContent = 'Kamera: ' + (facing === 'environment' ? 'arka' : 'ön'); };
-$('dbgBtn').onclick = () => { showDbg = !showDbg; $('dbgBtn').textContent = 'Eklem noktaları: ' + (showDbg ? 'açık' : 'kapalı'); };
+new GLTFLoader().load('glock.glb', g => {
+  const m = g.scene;
+  const poly = new THREE.MeshStandardMaterial({ color: 0x1d2024, roughness: .62, metalness: .05 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0x24272b, roughness: .38, metalness: .55 });
+  m.traverse(o => { if (o.isMesh) { o.material = /slide|barrel/.test(o.name) ? steel : poly; } });
+  const box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3());
+  const s = .186 / size.x; // Glock 17 boyu 186 mm
+  m.scale.setScalar(s); m.updateMatrixWorld(true);
+  slideNode = m.getObjectByName('slide');
+  const b = new THREE.Box3().setFromObject(m);
+  const sb = new THREE.Box3().setFromObject(slideNode);
+  // ankraj: kızağın arka ucundan 28 mm ileride, kızağın hemen altında (elin ağı buraya oturur)
+  const anchor = new THREE.Vector3(b.min.x + .028, sb.min.y - .004, (b.min.z + b.max.z) / 2);
+  m.position.sub(anchor);
+  gun.add(m);
+  slideX0 = slideNode.position.x;
+  // gez ve arpacık (modelde yok, eklendi): siyah, beyaz noktalı
+  const top = sb.max.y - anchor.y, rear = sb.min.x - anchor.x, front = sb.max.x - anchor.x;
+  const blk = new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: .7 });
+  const wht = new THREE.MeshBasicMaterial({ color: 0xf2f2f2 });
+  const k = 1.4; // görünürlük için biraz büyütülmüş
+  const add = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); gun.add(o); return o; };
+  // gez: iki kulak, aralarında çentik, kulaklarda beyaz çizgi
+  for (const z of [-1, 1]) {
+    add(new THREE.BoxGeometry(.006 * k, .006 * k, .004 * k), blk, rear + .01, top + .003 * k, z * .0035 * k);
+    add(new THREE.BoxGeometry(.0012, .0045 * k, .0012), wht, rear + .01 - .003 * k - .0004, top + .003 * k, z * .0035 * k - z * .0012);
+  }
+  add(new THREE.BoxGeometry(.006 * k, .0012, .011 * k), blk, rear + .01, top + .0006, 0);
+  // arpacık: siyah direk, arkasında beyaz nokta
+  add(new THREE.BoxGeometry(.004 * k, .0065 * k, .003 * k), blk, front - .008, top + .00325 * k, 0);
+  const dot = add(new THREE.CircleGeometry(.0011 * k, 12), wht, front - .008 - .0021 * k, top + .0045 * k, 0);
+  dot.rotation.y = -Math.PI / 2;
+  MUZZLE = new THREE.Vector3(b.max.x - anchor.x + .002, (sb.min.y + sb.max.y) / 2 - anchor.y - .004, 0);
+  gunReady = true;
+}, undefined, e => { $('status').textContent = 'Tabanca modeli yüklenemedi: ' + e.message; });
+
+// ---------- el maskesi (görünmez, sadece derinlik yazar: kabzayı parmakların arkasında saklar) ----------
+const occMat = new THREE.MeshBasicMaterial({ colorWrite: false });
+const occ = new THREE.Group(); scene.add(occ);
+const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [9, 10], [10, 11], [11, 12], [13, 14], [14, 15], [15, 16], [0, 17], [17, 18], [18, 19], [19, 20], [5, 9], [9, 13], [13, 17], [0, 9], [0, 13]];
+const RAD = i => i <= 4 ? .011 : .0095;
+const cylGeo = new THREE.CylinderGeometry(1, 1, 1, 10), sphGeo = new THREE.SphereGeometry(1, 10, 8);
+const bones = BONES.map(() => { const m = new THREE.Mesh(cylGeo, occMat); m.renderOrder = -1; occ.add(m); return m; });
+const joints = Array.from({ length: 21 }, () => { const m = new THREE.Mesh(sphGeo, occMat); m.renderOrder = -1; occ.add(m); return m; });
+const palmGeo = new THREE.BufferGeometry(); palmGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(4 * 9), 3));
+const palm = new THREE.Mesh(palmGeo, new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide })); palm.renderOrder = -1; occ.add(palm);
+const Y = new THREE.Vector3(0, 1, 0);
+function updateOccluder(w) {
+  BONES.forEach(([a, b], i) => {
+    const m = bones[i], d = w[b].clone().sub(w[a]), len = d.length() || 1e-4;
+    m.position.copy(w[a]).addScaledVector(d, .5);
+    m.quaternion.setFromUnitVectors(Y, d.normalize());
+    const r = i >= 18 ? .014 : RAD(a);
+    m.scale.set(r, len, r);
+  });
+  w.forEach((p, i) => { joints[i].position.copy(p); joints[i].scale.setScalar(RAD(i)); });
+  const pa = palmGeo.attributes.position.array; let n = 0;
+  for (const [a, b, c] of [[0, 5, 9], [0, 9, 13], [0, 13, 17], [0, 1, 5]]) for (const i of [a, b, c]) { pa[n++] = w[i].x; pa[n++] = w[i].y; pa[n++] = w[i].z; }
+  palmGeo.attributes.position.needsUpdate = true; palmGeo.computeBoundingSphere();
+}
 
 // ---------- ses ----------
-let ac;
+let ac, noiseBuf;
+const unlockAudio = () => {
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume();
+    if (!noiseBuf) { noiseBuf = ac.createBuffer(1, ac.sampleRate * .4, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3); }
+  } catch {}
+};
 const beep = (f, d, type = 'square', vol = .15, slide = 0) => {
   if (!ac) return; const o = ac.createOscillator(), g = ac.createGain();
   o.type = type; o.frequency.value = f; if (slide) o.frequency.exponentialRampToValueAtTime(slide, ac.currentTime + d);
   g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + d);
   o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + d);
 };
-const sShot = () => { beep(220, .12, 'sawtooth', .2, 60); beep(1200, .04, 'square', .05); };
-const sHit = () => { beep(660, .08, 'square', .15); setTimeout(() => beep(990, .1, 'square', .12), 60); };
+const sShot = () => {
+  if (!ac || !noiseBuf) return;
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = noiseBuf; f.type = 'lowpass'; f.frequency.setValueAtTime(5000, ac.currentTime); f.frequency.exponentialRampToValueAtTime(300, ac.currentTime + .25);
+  g.gain.value = .9; s.connect(f).connect(g).connect(ac.destination); s.start();
+  beep(90, .15, 'sine', .5, 40);
+};
+const sHit = () => setTimeout(() => beep(1400, .06, 'square', .08), 70);
 const sMiss = () => beep(140, .25, 'triangle', .2, 70);
-const sReload = () => { beep(400, .05); setTimeout(() => beep(600, .06), 90); };
-const sEmpty = () => beep(90, .05, 'square', .1);
-const unlockAudio = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch {} };
+const sReload = () => { beep(300, .04, 'square', .12); setTimeout(() => beep(500, .05, 'square', .12), 160); };
+const sEmpty = () => beep(1200, .03, 'square', .06);
 
 // ---------- el takibi ----------
 let landmarker = null;
@@ -167,132 +227,104 @@ async function startCam() {
   mirrored = set.facingMode ? set.facingMode === 'user' : facing === 'user';
 }
 
-// video -> ekran (cover). z: MediaPipe'ta küçük = kameraya yakın
-let vs = 1, vox = 0, voy = 0;
-const fit = () => { const vw = video.videoWidth || 1, vh = video.videoHeight || 1; vs = Math.max(W / vw, H / vh); vox = (W - vw * vs) / 2; voy = (H - vh * vs) / 2; };
+// video -> ekran (cover) ve kamera modeli
+let vs = 1, vox = 0, voy = 0, Fs = 1000;
+const fit = () => {
+  const vw = video.videoWidth || 16, vh = video.videoHeight || 9;
+  vs = Math.max(W / vw, H / vh); vox = (W - vw * vs) / 2; voy = (H - vh * vs) / 2;
+  Fs = (vw / 2) / Math.tan(HFOV * Math.PI / 360) * vs; // ekran pikselinde odak uzaklığı
+  cam3.fov = 2 * Math.atan((H / 2) / Fs) * 180 / Math.PI; cam3.aspect = W / H; cam3.updateProjectionMatrix();
+};
 const toScreen = p => { let x = p.x * video.videoWidth * vs + vox; if (mirrored) x = W - x; return { x, y: p.y * video.videoHeight * vs + voy, z: p.z * video.videoWidth * vs }; };
+const toWorld = (p, Z) => { const z = Z + p.z * Z / Fs; return new THREE.Vector3((p.x - W / 2) * z / Fs, -(p.y - H / 2) * z / Fs, -z); };
+const toScreen3 = v => { const q = v.clone().project(cam3); return { x: (q.x + 1) / 2 * W, y: (1 - q.y) / 2 * H }; };
 const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const V = p => new THREE.Vector3(p.x, -p.y, -p.z); // ekran -> three
 
 // ---------- el durumu ----------
-const hand = { seen: false, gun: false, open: false, thumbDown: false, idx: false, aim: { x: -99, y: -99 }, size: 100, pts: null, lost: 0 };
-let aimS = null, lastFire = 0, thumbWasDown = true, openFrames = 0, recoil = 0, thumbRef = .9;
+const hand = { seen: false, open: false, lost: 0, pts: null, w: null, aim: null, muzzle: null, bend: 0, td: 0, trig: false, dirZ: -1 };
 const tPos = new THREE.Vector3(), tQuat = new THREE.Quaternion(), mtx = new THREE.Matrix4();
-let tScale = 100, poseInit = false;
+let Zs = 0, poseInit = false, bendRef = 30, thumbRef = .9, trigWas = true, openFrames = 0, recoil = 0, lastFire = 0;
+const ang = (a, b) => a.angleTo(b) * 180 / Math.PI;
 
 function analyse(lm) {
   const P = lm.map(toScreen); hand.pts = P;
-  const p = P.map(V);
-  const size = p[0].distanceTo(p[9]) || 1; hand.size = size;
-  const ext = (tip, pip) => p[tip].distanceTo(p[0]) > p[pip].distanceTo(p[0]) * 1.1;
-  const idx = ext(8, 6), mid = ext(12, 10), ring = ext(16, 14), pink = ext(20, 18);
-  hand.idx = idx;
-  hand.open = idx && mid && ring && pink;
-  hand.gun = idx && !ring && !pink;
-  // başparmak: ucu işaret parmağı köküne/orta boğumuna ne kadar yakın
-  const td = Math.min(p[4].distanceTo(p[5]), p[4].distanceTo(p[6])) / size;
-  if (!hand.thumbDown) thumbRef = Math.max(td, thumbRef * .995, .5); thumbRef = Math.min(thumbRef, 1.05); // açık başparmak referansı
-  hand.td = td; hand.thumbDown = hand.thumbDown ? td < thumbRef * .78 : td < thumbRef * .62;
+  const s3 = Math.hypot(P[0].x - P[9].x, P[0].y - P[9].y, P[0].z - P[9].z) || 1;
+  const Z = Fs * .09 / s3; // bilek - orta parmak kökü ≈ 9 cm
+  Zs = Zs ? Zs + (Z - Zs) * .25 : Z;
+  const w = P.map(p => toWorld(p, Zs)); hand.w = w;
 
-  // silah yönü: ileri = işaret parmağı (uzanmışsa), değilse elin ileri yönü
-  const fwd = p[8].clone().sub(p[5]).add(p[6].clone().sub(p[5]).multiplyScalar(1.5)); // parmak bükülse de yön sıçramasın
-  fwd.normalize();
-  // yukarı = serçe parmak kökünden işaret parmağı köküne (başparmak tarafı)
-  const up = p[5].clone().sub(p[17]); up.sub(fwd.clone().multiplyScalar(up.dot(fwd))).normalize();
-  if (up.y < -.15) up.negate(); // silah baş aşağı dönmesin
+  // açık avuç (şarjör)
+  const ext = (t, p) => w[t].distanceTo(w[0]) > w[p].distanceTo(w[0]) * 1.1;
+  hand.open = ext(8, 6) && ext(12, 10) && ext(16, 14) && ext(20, 18);
+
+  // tetik: işaret parmağının bükülme açısı (kök kemiği ile uç arasındaki açı)
+  hand.bend = ang(w[6].clone().sub(w[5]), w[8].clone().sub(w[6]));
+  const td = Math.min(w[4].distanceTo(w[5]), w[4].distanceTo(w[6])) / w[0].distanceTo(w[9]); hand.td = td;
+  if (trigMode === 'index') {
+    if (!hand.trig) bendRef = Math.min(hand.bend, bendRef + .4); // gevşek parmak referansı yavaşça yükselir
+    hand.trig = hand.trig ? hand.bend > bendRef + 22 : hand.bend > bendRef + 38;
+  } else {
+    if (!hand.trig) thumbRef = Math.min(Math.max(td, thumbRef * .995, .5), 1.05);
+    hand.trig = hand.trig ? td < thumbRef * .78 : td < thumbRef * .62;
+  }
+
+  // tabanca yönü: ileri = bilekten orta parmak köküne (el sırtı namluyla hizalı), yukarı = serçe kökünden işaret köküne
+  const fwd = w[9].clone().sub(w[0]).normalize();
+  const up = w[5].clone().sub(w[17]); up.addScaledVector(fwd, -up.dot(fwd)).normalize();
   const side = new THREE.Vector3().crossVectors(fwd, up);
   mtx.makeBasis(fwd, up, side); tQuat.setFromRotationMatrix(mtx);
-  // konum: namlu ekseni işaret parmağının biraz üstünde, kabza avuçta
-  const palm = p[5].clone().lerp(p[9], .35).lerp(p[0], .18);
-  tPos.copy(palm);
-  tScale = size;
-  if (!poseInit) { gunHolder.position.copy(tPos); gunHolder.quaternion.copy(tQuat); gunHolder.scale.setScalar(tScale); poseInit = true; }
-
-  // nişan noktası: namlunun ekranda baktığı yer
-  hand.fwd2 = { x: fwd.x, y: -fwd.y };
+  // konum: başparmak ile işaret parmağı arasındaki ağ
+  tPos.copy(w[5]).lerp(w[2], .45).addScaledVector(up, .006);
+  if (!poseInit) { holder.position.copy(tPos); holder.quaternion.copy(tQuat); poseInit = true; }
+  if (useMask) updateOccluder(w);
 }
 
 function placeGun(dt) {
-  const k = 1 - Math.pow(.0005, dt); // ~ kare hızından bağımsız yumuşatma
-  gunHolder.position.lerp(tPos, k);
-  gunHolder.quaternion.slerp(tQuat, k);
-  gunHolder.scale.setScalar(gunHolder.scale.x + (tScale - gunHolder.scale.x) * k);
-  // geri tepme
-  gun.position.set(-recoil * .18, 0, 0); gun.rotation.z = recoil * .35;
-  gunHolder.updateMatrixWorld(true);
-  const m = gun.localToWorld(MUZZLE.clone());
-  hand.muzzle = { x: m.x, y: -m.y };
-  const len = gunHolder.scale.x * 3.2;
-  const target = { x: m.x + hand.fwd2.x * len, y: m.y * -1 + hand.fwd2.y * len };
-  if (!aimS) aimS = { ...target };
-  if (!hand.thumbDown) { aimS.x += (target.x - aimS.x) * k; aimS.y += (target.y - aimS.y) * k; }
-  aimS.x = Math.max(0, Math.min(W, aimS.x)); aimS.y = Math.max(0, Math.min(H, aimS.y));
-  hand.aim = aimS;
-}
-
-// ---------- parmakları kabzanın üstüne çiz ----------
-const FINGERS = [[9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20], [1, 2, 3, 4]];
-function drawFingers() {
-  const P = hand.pts, s = hand.size;
-  fx.save();
-  fx.lineCap = fx.lineJoin = 'round'; fx.strokeStyle = '#000';
-  fx.filter = 'blur(3px)';
-  for (const f of FINGERS) {
-    fx.lineWidth = s * (f[0] === 1 ? .24 : .2);
-    fx.beginPath(); f.forEach((i, n) => n ? fx.lineTo(P[i].x, P[i].y) : fx.moveTo(P[i].x, P[i].y)); fx.stroke();
-  }
-  // işaret parmağı tetikte değil, namlunun yanında: sadece uzanmamışsa üstte
-  if (!hand.idx) { fx.lineWidth = s * .2; fx.beginPath(); [5, 6, 7, 8].forEach((i, n) => n ? fx.lineTo(P[i].x, P[i].y) : fx.moveTo(P[i].x, P[i].y)); fx.stroke(); }
-  fx.filter = 'none';
-  fx.globalCompositeOperation = 'source-in';
-  fx.save(); if (mirrored) { fx.translate(W, 0); fx.scale(-1, 1); }
-  fx.drawImage(video, vox, voy, video.videoWidth * vs, video.videoHeight * vs);
-  fx.restore();
-  fx.restore();
-  fx.globalCompositeOperation = 'source-over';
+  const k = 1 - Math.pow(.0008, dt);
+  holder.position.lerp(tPos, k); holder.quaternion.slerp(tQuat, k);
+  gun.rotation.z = recoil * .32; gun.position.x = -recoil * .012;
+  if (slideNode) slideNode.position.x = slideX0 - Math.min(1, recoil * 1.6) * (.03 / slideNode.parent.scale.x);
+  holder.updateMatrixWorld(true);
+  const mz = gun.localToWorld(MUZZLE.clone());
+  const dir = new THREE.Vector3(1, 0, 0).applyQuaternion(gun.getWorldQuaternion(new THREE.Quaternion()));
+  hand.muzzle = toScreen3(mz); hand.dirZ = dir.z;
+  // mermi namlu ekseninde gider: 15 m ötedeki nokta ekranda nereye düşüyorsa orası
+  hand.aim = dir.z < -.05 ? toScreen3(mz.clone().addScaledVector(dir, 15)) : null;
 }
 
 // ---------- oyun ----------
-const MAXAMMO = 8;
-const G = { on: false, free: false, score: 0, time: 60, lives: 3, ammo: MAXAMMO, combo: 0, targets: [], splats: [], parts: [], balls: [], spawnT: 0, flash: 0 };
-const COLORS = ['#ff5a1f', '#ffd23f', '#21d4fd', '#7cff4f', '#ff3fa4'];
+const MAXAMMO = 17;
+const G = { on: false, free: false, score: 0, time: 60, lives: 3, ammo: MAXAMMO, combo: 0, targets: [], holes: [], parts: [], spawnT: 0, flash: 0 };
 
 function spawn() {
-  const r = Math.max(34, Math.min(W, H) * (.07 + Math.random() * .05));
-  const moving = Math.random() < .45 + (60 - G.time) / 120;
-  G.targets.push({ x: r + Math.random() * (W - 2 * r), y: H * .18 + Math.random() * (H * .55), r, life: 0, max: 4.2 - Math.min(1.6, (60 - G.time) / 35), vx: moving ? (Math.random() < .5 ? -1 : 1) * (60 + Math.random() * 120) : 0, sides: 5 + Math.floor(Math.random() * 4), rot: Math.random() * 6 });
+  const r = Math.max(30, Math.min(W, H) * (.06 + Math.random() * .05));
+  const moving = Math.random() < .35 + (60 - G.time) / 120;
+  G.targets.push({ x: r + Math.random() * (W - 2 * r), y: H * .15 + Math.random() * (H * .5), r, life: 0, max: 5 - Math.min(1.8, (60 - G.time) / 30), vx: moving ? (Math.random() < .5 ? -1 : 1) * (40 + Math.random() * 90) : 0 });
 }
 
 function fire() {
   const now = performance.now();
-  if (now - lastFire < 220) return; lastFire = now;
+  if (now - lastFire < 180) return; lastFire = now;
   if (!G.free && G.ammo <= 0) { sEmpty(); tip('Şarjör boş: avucunu aç'); return; }
   if (!G.free) G.ammo--;
-  G.flash = 1; recoil = 1; sShot(); navigator.vibrate?.(15);
-  const a = hand.seen ? { ...hand.aim } : { ...mouse };
-  const from = hand.seen && hand.muzzle ? { ...hand.muzzle } : { x: W / 2, y: H };
-  G.balls.push({ from, to: a, t: 0, col: COLORS[Math.floor(Math.random() * COLORS.length)] });
-  updHud();
-}
-
-function land(b) {
-  const a = b.to; let hit = null;
-  for (const t of G.targets) if (d2(a, t) < t.r * 1.15) { hit = t; break; }
+  G.flash = 1; recoil = 1; sShot(); navigator.vibrate?.(25);
+  const a = hand.seen ? hand.aim : { ...mouse };
+  if (!a) { updHud(); return; }
+  let hit = null;
+  for (const t of G.targets) if (d2(a, t) < t.r) { hit = t; break; }
   if (hit) {
-    G.targets.splice(G.targets.indexOf(hit), 1);
-    G.combo++; const pts = 100 + Math.round(100 * (1 - hit.life / hit.max)) + (G.combo - 1) * 25; G.score += pts;
-    G.splats.push({ x: hit.x, y: hit.y, r: hit.r * 1.3, col: b.col, a: 1, seed: Math.random() * 99 });
-    for (let i = 0; i < 18; i++) G.parts.push({ x: hit.x, y: hit.y, vx: (Math.random() - .5) * 600, vy: (Math.random() - .7) * 600, col: b.col, l: 1 });
-    G.parts.push({ txt: '+' + pts, x: hit.x, y: hit.y - hit.r, vy: -60, l: 1, col: '#fff' });
-    sHit(); navigator.vibrate?.(30);
-  } else {
-    if (!G.free) G.combo = 0;
-    G.splats.push({ x: a.x, y: a.y, r: 18, col: b.col, a: .85, seed: Math.random() * 99 });
-  }
+    const ring = Math.max(1, 10 - Math.floor(d2(a, hit) / hit.r * 10));
+    if (!hit.fixed) G.targets.splice(G.targets.indexOf(hit), 1);
+    G.combo++; const pts = ring * 10 + (G.combo - 1) * 10; G.score += pts;
+    for (let i = 0; i < 14; i++) G.parts.push({ x: a.x, y: a.y, vx: (Math.random() - .5) * 500, vy: (Math.random() - .8) * 500, col: '#f4e6c8', l: 1 });
+    G.parts.push({ txt: (ring === 10 ? 'Tam 12! +' : '+') + pts, x: hit.x, y: hit.y - hit.r - 6, vy: -50, l: 1.3, col: '#fff' });
+    sHit();
+  } else if (!G.free) G.combo = 0;
+  G.holes.push({ x: a.x, y: a.y, a: 1 }); if (G.holes.length > 40) G.holes.shift();
   updHud();
 }
 
-function reload() { if (G.ammo === MAXAMMO) return; G.ammo = MAXAMMO; sReload(); tip('Doldu'); updHud(); }
+function reload() { if (G.ammo === MAXAMMO) return; G.ammo = MAXAMMO; sReload(); tip('Şarjör takıldı'); updHud(); }
 
 let tipT = 0;
 function tip(s, sec = 1.6) { $('tip').textContent = s; $('tip').classList.remove('hide'); tipT = sec; }
@@ -305,70 +337,63 @@ function updHud() {
 }
 
 function startGame(free = false) {
-  Object.assign(G, { on: true, free, score: 0, time: 60, lives: 3, ammo: MAXAMMO, combo: 0, targets: [], splats: [], parts: [], balls: [], spawnT: free ? 1e9 : .8 });
+  Object.assign(G, { on: true, free, score: 0, time: 60, lives: 3, ammo: MAXAMMO, combo: 0, targets: [], holes: [], parts: [], spawnT: free ? 1e9 : .8 });
+  if (free) for (let i = 0; i < 3; i++) G.targets.push({ x: W * (.25 + i * .25), y: H * .32, r: Math.min(W, H) * .09, life: 1, max: 1e9, vx: 0, fixed: true });
   ['hud', 'ammo', 'back'].forEach(i => $(i).classList.remove('hide')); $('menu').classList.add('hide');
-  if (free) $('lives').parentElement.style.visibility = 'hidden'; else $('lives').parentElement.style.visibility = '';
-  updHud(); tip(free ? 'Elini göster, başparmakla ateş et' : 'Elini kameraya göster', 2.5);
+  $('lives').parentElement.style.visibility = free ? 'hidden' : '';
+  updHud(); tip('Elini arka kameraya göster', 2.5);
 }
 
 function endGame(why) {
   G.on = false; ['hud', 'ammo', 'tip', 'back'].forEach(i => $(i).classList.add('hide'));
   $('menu').classList.remove('hide');
-  $('menu').querySelector('h1').innerHTML = why ? why + '<br>' + G.score + ' puan' : 'El silahı<br>poligonu';
+  $('menu').querySelector('h1').innerHTML = why ? why + '<br><em>' + G.score + ' puan</em>' : 'El silahı <em>poligonu</em>';
   $('start').textContent = why ? 'Tekrar oyna' : 'Başla';
   $('status').textContent = '';
 }
 $('back').onclick = () => endGame('');
 
 // ---------- 2D çizim ----------
-function poly(c, x, y, r, n, rot) { c.beginPath(); for (let i = 0; i < n; i++) { const a = rot + i / n * Math.PI * 2; c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } c.closePath(); }
-
 function drawTarget(t) {
   const k = Math.min(1, t.life / .25), left = 1 - t.life / t.max, r = t.r * k;
-  ctx.save(); ctx.shadowColor = '#0008'; ctx.shadowBlur = 12;
-  poly(ctx, t.x, t.y, r, t.sides, t.rot); ctx.fillStyle = '#fff'; ctx.fill(); ctx.shadowBlur = 0;
-  poly(ctx, t.x, t.y, r * .72, t.sides, t.rot); ctx.fillStyle = '#e5243b'; ctx.fill();
-  poly(ctx, t.x, t.y, r * .46, t.sides, t.rot); ctx.fillStyle = '#fff'; ctx.fill();
-  poly(ctx, t.x, t.y, r * .22, t.sides, t.rot); ctx.fillStyle = '#e5243b'; ctx.fill();
-  ctx.beginPath(); ctx.arc(t.x, t.y, r + 7, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2);
-  ctx.strokeStyle = left < .3 ? '#ff3b3b' : '#ffd23f'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.stroke();
+  ctx.save(); ctx.shadowColor = '#0009'; ctx.shadowBlur = 10;
+  ctx.beginPath(); ctx.arc(t.x, t.y, r, 0, 7); ctx.fillStyle = '#f4ecd8'; ctx.fill(); ctx.shadowBlur = 0;
+  ctx.beginPath(); ctx.arc(t.x, t.y, r * .6, 0, 7); ctx.fillStyle = '#151515'; ctx.fill();
+  ctx.lineWidth = 1;
+  for (let i = 1; i <= 9; i++) { ctx.beginPath(); ctx.arc(t.x, t.y, r * i / 10, 0, 7); ctx.strokeStyle = i <= 6 ? '#f4ecd8aa' : '#151515aa'; ctx.stroke(); }
+  ctx.beginPath(); ctx.arc(t.x, t.y, r * .05, 0, 7); ctx.fillStyle = '#f4ecd8'; ctx.fill();
+  if (!t.fixed) { ctx.beginPath(); ctx.arc(t.x, t.y, r + 6, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.strokeStyle = left < .3 ? '#ff4d3d' : '#e8b04a'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.stroke(); }
   ctx.restore();
 }
-
-function drawSplat(s) {
-  ctx.save(); ctx.globalAlpha = s.a; ctx.fillStyle = s.col; ctx.beginPath();
-  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, rr = s.r * (.7 + .5 * Math.abs(Math.sin(s.seed + i * 1.7))); ctx.lineTo(s.x + Math.cos(a) * rr, s.y + Math.sin(a) * rr); }
-  ctx.fill();
-  for (let i = 0; i < 5; i++) { const a = s.seed + i * 1.3, d = s.r * (1.2 + (i % 3) * .3); ctx.beginPath(); ctx.arc(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, s.r * .12, 0, 7); ctx.fill(); }
+function drawHole(h) {
+  ctx.save(); ctx.globalAlpha = h.a;
+  ctx.beginPath(); ctx.arc(h.x, h.y, 5, 0, 7); ctx.fillStyle = '#0a0a0a'; ctx.fill();
+  ctx.beginPath(); ctx.arc(h.x, h.y, 7, 0, 7); ctx.strokeStyle = '#ffffff55'; ctx.lineWidth = 2; ctx.stroke();
   ctx.restore();
 }
-
-function drawCross(c, a, ready) {
-  c.save(); c.translate(a.x, a.y);
-  c.strokeStyle = ready ? '#ffd23f' : '#fff'; c.lineWidth = 3; c.shadowColor = '#000'; c.shadowBlur = 6;
-  c.beginPath(); c.arc(0, 0, 16, 0, 7); c.stroke();
-  for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { c.beginPath(); c.moveTo(x * 9, y * 9); c.lineTo(x * 24, y * 24); c.stroke(); }
-  c.restore();
-}
-
 function drawDbg() {
-  const P = hand.pts; fx.fillStyle = '#0f0';
+  const P = hand.pts; fx.fillStyle = '#3f6';
   for (const p of P) { fx.beginPath(); fx.arc(p.x, p.y, 4, 0, 7); fx.fill(); }
   fx.fillStyle = '#fff'; fx.font = '14px Rubik';
-  fx.fillText(`silah:${hand.gun} avuç:${hand.open} başparmak:${hand.thumbDown} (${hand.td?.toFixed(2)} / ref ${thumbRef.toFixed(2)})`, 12, H - 70);
+  fx.fillText(`mesafe:${Zs.toFixed(2)} m  bükülme:${hand.bend.toFixed(0)}° (ref ${bendRef.toFixed(0)})  başparmak:${hand.td.toFixed(2)}  tetik:${hand.trig}  avuç:${hand.open}`, 12, H - 64);
+}
+function drawFlash(p, f) {
+  fx.save(); fx.globalAlpha = f; fx.translate(p.x, p.y);
+  const R = 60 * f + 20, g = fx.createRadialGradient(0, 0, 0, 0, 0, R); g.addColorStop(0, '#fff8d8'); g.addColorStop(.35, '#ffc45acc'); g.addColorStop(1, '#ff7a0000');
+  fx.fillStyle = g; fx.beginPath(); fx.arc(0, 0, R, 0, 7); fx.fill(); fx.restore();
 }
 
 // ---------- döngü ----------
 const mouse = { x: -99, y: -99 };
 cv.addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
-cv.addEventListener('pointerdown', e => { mouse.x = e.clientX; mouse.y = e.clientY; if (G.on) fire(); });
+cv.addEventListener('pointerdown', e => { mouse.x = e.clientX; mouse.y = e.clientY; if (G.on && !hand.seen) fire(); });
 addEventListener('keydown', e => { if (G.on && e.key === 'r') reload(); });
 
 let lastT = performance.now(), lastVid = -1;
 function loop(now) {
   const dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
   fit();
-  ctx.fillStyle = '#2b0a3d'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#15181c'; ctx.fillRect(0, 0, W, H);
   ctx.save(); if (mirrored) { ctx.translate(W, 0); ctx.scale(-1, 1); }
   if (video.readyState >= 2) ctx.drawImage(video, vox, voy, video.videoWidth * vs, video.videoHeight * vs);
   ctx.restore();
@@ -377,16 +402,16 @@ function loop(now) {
     lastVid = video.currentTime;
     const r = landmarker.detectForVideo(video, now);
     if (r.landmarks && r.landmarks.length) { hand.seen = true; hand.lost = 0; analyse(r.landmarks[0]); }
-    else if (++hand.lost > 4) { hand.seen = false; aimS = null; poseInit = false; }
+    else if (++hand.lost > 5) { hand.seen = false; poseInit = false; Zs = 0; }
   }
 
   if (G.on && !G.free) {
     G.time -= dt; $('time').textContent = Math.ceil(Math.max(0, G.time));
     if (G.time <= 0) { G.time = 0; endGame('Süre bitti'); }
     G.spawnT -= dt;
-    if (G.spawnT <= 0 && G.targets.length < 4) { spawn(); G.spawnT = Math.max(.55, 1.4 - (60 - G.time) / 60); }
+    if (G.spawnT <= 0 && G.targets.length < 3) { spawn(); G.spawnT = Math.max(.7, 1.6 - (60 - G.time) / 50); }
     for (const t of [...G.targets]) {
-      t.life += dt; t.x += t.vx * dt; t.rot += dt * .6;
+      t.life += dt; t.x += t.vx * dt;
       if (t.x < t.r || t.x > W - t.r) t.vx *= -1;
       if (t.life > t.max) {
         G.targets.splice(G.targets.indexOf(t), 1); G.lives--; G.combo = 0; sMiss(); navigator.vibrate?.([60, 40, 60]);
@@ -394,53 +419,39 @@ function loop(now) {
       }
     }
   }
+  const armed = hand.seen && !hand.open && gunReady;
   if (G.on && hand.seen) {
-    if (!hand.open) { if (hand.thumbDown && !thumbWasDown) fire(); thumbWasDown = hand.thumbDown; }
-    else thumbWasDown = true;
+    if (armed) { if (hand.trig && !trigWas) fire(); trigWas = hand.trig; } else trigWas = true;
     openFrames = hand.open ? openFrames + 1 : 0;
     if (openFrames === 6 && !G.free) reload();
   }
 
-  for (const s of G.splats) { s.a -= dt * .25; drawSplat(s); }
-  G.splats = G.splats.filter(s => s.a > 0);
   G.targets.forEach(drawTarget);
-  for (const b of G.balls) {
-    b.t += dt / .14; const t = Math.min(1, b.t);
-    const x = b.from.x + (b.to.x - b.from.x) * t, y = b.from.y + (b.to.y - b.from.y) * t;
-    ctx.fillStyle = b.col; ctx.beginPath(); ctx.arc(x, y, 12 * (1 - t * .6), 0, 7); ctx.fill();
-    if (b.t >= 1) land(b);
-  }
-  G.balls = G.balls.filter(b => b.t < 1);
+  for (const h of G.holes) { h.a -= dt * .05; drawHole(h); }
+  G.holes = G.holes.filter(h => h.a > 0);
   for (const p of G.parts) {
     p.l -= dt * 1.4; p.x += (p.vx || 0) * dt; p.y += p.vy * dt; if (!p.txt) p.vy += 900 * dt;
-    ctx.globalAlpha = Math.max(0, p.l);
-    if (p.txt) { ctx.fillStyle = p.col; ctx.font = '800 24px Rubik'; ctx.textAlign = 'center'; ctx.fillText(p.txt, p.x, p.y); ctx.textAlign = 'start'; }
-    else { ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, 7); ctx.fill(); }
+    ctx.globalAlpha = Math.max(0, Math.min(1, p.l));
+    if (p.txt) { ctx.fillStyle = p.col; ctx.font = '800 22px Rubik'; ctx.textAlign = 'center'; ctx.fillText(p.txt, p.x, p.y); ctx.textAlign = 'start'; }
+    else { ctx.fillStyle = p.col; ctx.fillRect(p.x, p.y, 4, 4); }
   }
   ctx.globalAlpha = 1; G.parts = G.parts.filter(p => p.l > 0);
 
-  // silah + parmaklar
   fx.clearRect(0, 0, W, H);
-  const showGun = hand.seen && !hand.open;
-  gunHolder.visible = showGun;
-  if (showGun) { placeGun(dt); drawFingers(); }
-  recoil = Math.max(0, recoil - dt * 7);
+  holder.visible = armed; occ.visible = armed && useMask;
+  if (armed) placeGun(dt);
+  recoil = Math.max(0, recoil - dt * 6);
   renderer.render(scene, cam3);
 
-  if (showGun && G.flash > 0 && hand.muzzle) {
-    fx.save(); fx.globalAlpha = G.flash; fx.fillStyle = '#fff3b0';
-    poly(fx, hand.muzzle.x, hand.muzzle.y, hand.size * (.25 + G.flash * .3), 7, G.flash * 4); fx.fill(); fx.restore();
-  }
-  if (G.on) {
-    if (showGun) drawCross(fx, hand.aim, hand.gun);
-    else if (!hand.seen) drawCross(fx, mouse, false);
-  }
+  if (armed && G.flash > 0 && hand.muzzle) drawFlash(hand.muzzle, G.flash);
+  if (G.on && armed && showHelp && hand.aim) { fx.fillStyle = '#ff3b3b'; fx.beginPath(); fx.arc(hand.aim.x, hand.aim.y, 4, 0, 7); fx.fill(); }
+  if (G.on && !video.srcObject) { fx.strokeStyle = '#fff'; fx.lineWidth = 2; fx.beginPath(); fx.arc(mouse.x, mouse.y, 12, 0, 7); fx.stroke(); }
   if (hand.seen && showDbg) drawDbg();
   if (G.on && tipT <= 0) {
-    if (false) {}
-    else if (!hand.seen && video.srcObject) tip('Elini kameraya göster', .5);
+    if (!hand.seen && video.srcObject) tip('Elini arka kameraya göster', .5);
+    else if (armed && hand.dirZ > -.05) tip('Namluyu ileri, kameradan uzağa çevir', .5);
   }
-  G.flash = Math.max(0, G.flash - dt * 6);
+  G.flash = Math.max(0, G.flash - dt * 9);
   if (tipT > 0) { tipT -= dt; if (tipT <= 0) $('tip').classList.add('hide'); }
   requestAnimationFrame(loop);
 }
@@ -457,9 +468,8 @@ const go = free => async () => {
 };
 $('start').onclick = go(false);
 $('free').onclick = go(true);
-$('mouseMode').onclick = () => { unlockAudio(); startGame(); tip('Tıkla: ateş, R: şarjör', 2.5); };
 
-window.__hand = hand; window.__gun = gunHolder; window.__T = THREE; // uzaktan hata ayıklama
+window.__hand = hand; window.__holder = holder; window.__G = G; // uzaktan hata ayıklama
 updHud();
 requestAnimationFrame(loop);
 }
