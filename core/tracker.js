@@ -24,8 +24,10 @@ export class HandTracker {
     this.lum = .5; this.lastRes = performance.now(); this.lastVid = -1;
     this.scanStep = 0; this.lastCrop = null; this.bendRef = 30;
     this.stats = { det: 0, results: 0, rate: 0, t0: performance.now(), n: 0 };
-    this.fX = new OneEuro(1.4, .012); this.fY = new OneEuro(1.4, .012); this.fD = new OneEuro(.6, .2);
+    this.fX = new OneEuro(1.4, .012); this.fY = new OneEuro(1.4, .012); this.fD = new OneEuro(.5, .08);
     this.hint = { beaver: null, up: null };
+    this.allowSkin = true;   // FPS kapatır: renk tahmini nişanı sıçratıyor
+    this.dHist = []; this.pend = null; this.trigN = 0;
     this.reset();
   }
   reset() {
@@ -111,13 +113,26 @@ export class HandTracker {
       for (const q of P) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
       h.lmBox = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
       h.lastLm = ts;
+      // kadraj kenarı: el yarım görünüyorsa takip zayıflar
+      // en az 4 eklem kadraj dışındaysa el gerçekten taşıyor (parmak ucu değmesi sayılmaz)
+      const out = k => P.filter(k).length >= 4;
+      h.edge = out(q => q[1] > VH) ? 'alt' : out(q => q[1] < 0) ? 'üst' : out(q => q[0] < 0) ? 'sol' : out(q => q[0] > VW) ? 'sağ' : null;
       let cx = 0, cy = 0; for (const i of [0, 5, 9, 13, 17]) { cx += P[i][0] / 5; cy += P[i][1] / 5; }
       const d3 = (a, b) => Math.hypot(P[a][0] - P[b][0], P[a][1] - P[b][1], P[a][2] - P[b][2]);
-      meas = { x: cx, y: cy, D: (Fv * .09 / d3(0, 9) + Fv * .075 / d3(5, 17)) / 2 };
+      // derinlik: el dönünce kısalan kemikler yanıltmasın diye en az kısalan kemiği esas al
+      let ppm = 0;
+      for (const [a, b, L] of [[0, 5, .092], [0, 9, .09], [0, 17, .078], [5, 17, .075], [5, 9, .025]]) ppm = Math.max(ppm, d3(a, b) / L);
+      const Draw = Fv / ppm;
+      this.dHist.push(Draw); if (this.dHist.length > 5) this.dHist.shift();
+      const Dmed = [...this.dHist].sort((p, q) => p - q)[this.dHist.length >> 1];
+      meas = { x: cx, y: cy, D: Dmed };
       const v = (a, b) => [P[b][0] - P[a][0], P[b][1] - P[a][1], P[b][2] - P[a][2]];
       h.bend = angle(v(5, 6), v(6, 8)) / D2R;
       if (!h.trig) this.bendRef = Math.min(h.bend, this.bendRef + .5);
-      h.trig = h.trig ? h.bend > this.bendRef + 22 : h.bend > this.bendRef + 40;
+      const want = h.trig ? h.bend > this.bendRef + 22 : h.bend > this.bendRef + 40;
+      // tek karelik yanlış bükülme ateş etmesin: iki ardışık sonuç gerekir
+      this.trigN = want ? this.trigN + 1 : 0;
+      h.trig = h.trig ? want : this.trigN >= 2;
       const ext = (t, p) => d3(t, 0) > d3(p, 0) * 1.1;
       h.open = ext(8, 6) && ext(12, 10) && ext(16, 14) && ext(20, 18);
       const raw = Math.atan2(P[5][0] - P[17][0], -(P[5][1] - P[17][1]));
@@ -139,18 +154,34 @@ export class HandTracker {
         const k = meas.D * Math.sqrt(blob.area); h.kArea = h.kArea ? h.kArea + (k - h.kArea) * .15 : k;
       }
       h.src = 'eklem';
-    } else if (fresh && blob && h.areaLm && blob.area > h.areaLm * .45 && blob.area < h.areaLm * 2.2
+    } else if (this.allowSkin && fresh && blob && h.areaLm && blob.area > h.areaLm * .45 && blob.area < h.areaLm * 2.2
                && Math.hypot(blob.x + ox - hx, blob.y + oy - hy) < .2 * Fv / h.D) {
       // eklemler kısa süre kaybolduysa ten rengiyle köprü (en fazla 0,8 s)
       meas = { x: blob.x + ox, y: blob.y + oy, D: h.kArea ? h.kArea / Math.sqrt(blob.area) : Fv * .092 / Math.sqrt(blob.area) };
       h.src = 'renk';
     }
+    if (meas && !h.present && h.src !== 'renk' && r.lm) {
+      // yeniden bulunan el: tek karelik yanlış algı (yüz, kumaş) olmasın diye iki tutarlı sonuç bekle
+      const P = this.pend, nx = meas.x / VW, ny = meas.y / VH;
+      const okP = P && Math.hypot(nx - P.x, ny - P.y) < .08 && Math.abs(meas.D / P.D - 1) < .3;
+      if (!okP) { this.pend = { x: nx, y: ny, D: meas.D }; h.src = 'yok'; return; }
+      this.dHist = [meas.D];
+    } else if (meas && h.present && h.src === 'eklem') {
+      // ani sıçrama (başka el, yanlış algı): yeni konum bir sonraki sonuçla doğrulanınca kabul edilir
+      const jump = Math.hypot(meas.x / VW - h.x, meas.y / VH - h.y);
+      if (jump > .14) {
+        const P = this.pend;
+        if (!P || Math.hypot(meas.x / VW - P.x, meas.y / VH - P.y) > .07) { this.pend = { x: meas.x / VW, y: meas.y / VH, D: meas.D }; h.lastSeen = ts; return; }
+        this.fX.reset(); this.fY.reset();
+      }
+    }
+    this.pend = null;
     if (meas) {
       meas.D = Math.max(.18, Math.min(1.2, meas.D));
       const px = h.x, py = h.y;
       h.x = this.fX.f(meas.x / VW, dt); h.y = this.fY.f(meas.y / VH, dt); h.D = this.fD.f(meas.D, dt);
       if (h.present) h.speed = Math.hypot(h.x - px, h.y - py) / dt; // kare genişliği / s
       h.lastSeen = ts; h.present = true;
-    } else if (ts - h.lastSeen > .3) { h.present = false; h.src = 'yok'; h.speed = 0; this.fX.reset(); this.fY.reset(); this.fD.reset(); }
+    } else if (ts - h.lastSeen > .3) { h.present = false; h.src = 'yok'; h.speed = 0; this.fX.reset(); this.fY.reset(); this.fD.reset(); this.dHist.length = 0; }
   }
 }

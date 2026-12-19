@@ -262,31 +262,33 @@ function setCal(step) {
   ui.$('calTitle').textContent = CAL_STEPS[step].t; ui.$('calText').textContent = CAL_STEPS[step].d;
   ui.$('calSteps').querySelectorAll('i').forEach(i => i.classList.toggle('on', ['find', 'rest', 'ads', 'done'].indexOf(i.dataset.s) <= ['find', 'rest', 'ads', 'done'].indexOf(step)));
 }
-let calDraft = null;
+let calDraft = null, edgeT = 0;
+const EDGE_MSG = { alt: 'Elin görüntünün altından taşıyor: elini biraz yukarı kaldır', 'üst': 'Elin görüntünün üstünden taşıyor: elini biraz indir', sol: 'Elin görüntünün kenarında: ortaya doğru getir', 'sağ': 'Elin görüntünün kenarında: ortaya doğru getir' };
 function calibUpdate(dt) {
   const h = ctx.tracker.hand; calT += dt;
   let prog = 0, msg = '';
   if (ctx.tracker.lum < .16) msg = 'Işık yetersiz: daha aydınlık bir yere geç';
+  else if (h.present && h.edge) msg = EDGE_MSG[h.edge];
   if (calStep === 'find') {
     msg = msg || (h.present ? 'El algılandı' : 'El aranıyor...');
     if (h.present && h.src === 'eklem') { calT += 0; prog = Math.min(1, (calDraft = (calDraft || 0) + dt) / .8); if (prog >= 1) { calDraft = null; setCal('rest'); } } else calDraft = 0;
   } else if (calStep === 'rest') {
     msg = msg || (h.present ? 'Sabit tut...' : 'El kayboldu');
-    const ok = cal.feed(dt, h, 1.4); prog = Math.min(1, cal.stable / 1.4);
-    if (ok) { const m = cal.mean(); S.calib = { ...(S.calib || defaultCalib(facing)), x0: m.x, y0: m.y, D0: m.D, facing }; setCal('ads'); }
+    const ok = !h.edge && cal.feed(dt, h, 1.4); prog = Math.min(1, cal.stable / 1.4); if (h.edge) cal.clear();
+    if (ok) { const m = cal.mean(); S.calib = { ...(S.calib || defaultCalib(facing)), x0: m.x, y0: m.y, D0: m.D, facing, v: 3 }; setCal('ads'); }
   } else if (calStep === 'ads') {
     const D0 = S.calib.D0, rel = h.present ? Math.abs(h.D - D0) / D0 : 0;
-    msg = msg || (!h.present ? 'El kayboldu' : rel < .12 ? 'Elini yüzüne doğru çek' : 'Sabit tut...');
-    const ok = rel >= .12 && cal.feed(dt, h, 1.0); prog = rel < .12 ? Math.min(.3, rel / .12 * .3) : .3 + .7 * Math.min(1, cal.stable);
-    if (rel < .12) cal.clear();
-    if (ok) { S.calib.Dads = cal.mean().D; S.calib.t = Date.now(); save(); setCal('done'); }
+    msg = msg || (!h.present ? 'El kayboldu' : rel < .18 ? 'Elini yüzüne doğru çek' : 'Sabit tut...');
+    const ok = rel >= .18 && !h.edge && cal.feed(dt, h, 1.0); prog = rel < .18 ? Math.min(.3, rel / .18 * .3) : .3 + .7 * Math.min(1, cal.stable);
+    if (rel < .18) cal.clear();
+    if (ok) { const m = cal.mean(); S.calib.Dads = m.D; S.calib.xa = m.x; S.calib.ya = m.y; S.calib.t = Date.now(); save(); setCal('done'); }
   } else if (calStep === 'done') { prog = 1; msg = 'Hazır'; if (calT > 1.2) { setCal(null); newGame(G.mode || 'free'); } }
   ui.$('calBar').style.transform = `scaleX(${prog.toFixed(3)})`; ui.$('calMsg').textContent = msg;
 }
 export function startCalibration() { if (!active || mouseMode) return; G.on = false; setCal('find'); }
 export function skipCalibrationStep() {
   if (calStep === 'ads') { S.calib.Dads = S.calib.D0 * (facing === 'user' ? 1.35 : .72); S.calib.t = Date.now(); save(); setCal('done'); }
-  else if (calStep) { S.calib = S.calib && S.calib.facing === facing ? S.calib : { ...defaultCalib(facing), facing }; save(); setCal(null); newGame(G.mode || 'free'); }
+  else if (calStep) { S.calib = S.calib && S.calib.facing === facing && S.calib.v === 3 ? S.calib : { ...defaultCalib(facing), facing, v: 3 }; save(); setCal(null); newGame(G.mode || 'free'); }
 }
 
 // ---------- yaşam döngüsü ----------
@@ -294,15 +296,16 @@ export function start(c, mode, { mouse: useMouse = false, facing: f = 'user', ca
   ctx = c; if (!built) build();
   active = true; mouseMode = useMouse; facing = f;
   document.body.dataset.mode = 'fps';
-  ctx.tracker.hfov = S.fov;
+  ctx.tracker.hfov = S.fov; ctx.tracker.allowSkin = false;
   resize();
   G.mode = mode;
-  const needCal = !useMouse && (calibrate || !S.calib || S.calib.facing !== facing);
+  const needCal = !useMouse && (calibrate || !S.calib || S.calib.facing !== facing || S.calib.v !== 3);
   if (needCal) { G.on = false; setCal('find'); } else { setCal(null); newGame(mode); }
   requestAnimationFrame(loop);
 }
 export function stop() {
   active = false; G.on = false; setCal(null);
+  if (ctx) ctx.tracker.allowSkin = true;
   if (document.pointerLockElement) document.exitPointerLock?.();
   if (built) renderer.clear();
 }
@@ -316,12 +319,14 @@ function loop(now) {
   const dt = Math.min(.05, (now - prev) / 1000) || .016; prev = now;
   const T = ctx.tracker, h = T.hand;
   if (!mouseMode) T.pump(now);
-  const calib = S.calib && S.calib.facing === facing ? S.calib : defaultCalib(facing);
+  const calib = S.calib && S.calib.facing === facing && S.calib.v === 3 ? S.calib : defaultCalib(facing);
 
   if (calStep) calibUpdate(dt);
   else if (!mouseMode) aim.update(dt, h, calib, S, facing === 'user');
   else { aim.ads += ((rmb ? 1 : 0) - aim.ads) * (1 - Math.exp(-12 * dt)); aim.kick *= Math.exp(-6 * dt); }
 
+  // oyunda el kenara taşarsa kısa uyarı
+  if (!mouseMode && !calStep && h.present && h.edge) { edgeT += dt; if (edgeT > .8 && !ui.tipping) { ui.tip(EDGE_MSG[h.edge], 2); edgeT = -3; } } else if (edgeT > 0) edgeT = 0;
   // tetik ve şarjör hareketleri
   if (G.on && !mouseMode && h.present) {
     if (h.trig && !trigWas) fire(); trigWas = h.trig;
@@ -383,6 +388,7 @@ function drawPreview(scale, calib) {
   fx.strokeStyle = '#ffffff40'; fx.lineWidth = 1; fx.strokeRect(x0 + .5, y0 + .5, pw - 1, ph - 1);
   const P = (nx, ny) => [x0 + (mir ? 1 - nx : nx) * pw, y0 + ny * ph];
   const h = ctx.tracker.hand;
+  if (calStep) { const [a, b] = P(.2, .12), [c, d] = P(.8, .82); fx.setLineDash([6, 6]); fx.strokeStyle = '#ff7a1aaa'; fx.lineWidth = 1.5; fx.strokeRect(Math.min(a, c), b, Math.abs(c - a), d - b); fx.setLineDash([]); }
   if (h.lm) { fx.fillStyle = '#3f6'; for (const p of h.lm) { const [a, b] = P(p.x, p.y); fx.fillRect(a - 1.5, b - 1.5, 3, 3); } }
   if (!calStep || calStep === 'ads') { const [a, b] = P(calib.x0, calib.y0); fx.strokeStyle = '#ff7a1a'; fx.lineWidth = 2; fx.beginPath(); fx.arc(a, b, 8, 0, 7); fx.stroke(); }
   if (h.present) { const [a, b] = P(h.x, h.y); fx.fillStyle = h.src === 'eklem' ? '#f2efe6' : '#ffcf9f'; fx.beginPath(); fx.arc(a, b, 5, 0, 7); fx.fill(); }

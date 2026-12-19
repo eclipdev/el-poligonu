@@ -20,3 +20,20 @@
 - Fare kilitli değilken sağ tık ADS'yi açmıyordu.
 - Refleks modunda gizli karton hedefler ışın testinde mermiyi yutuyordu.
 - Kalibrasyon katmanı kamera önizlemesini örtüyordu; nişan çubuğu düğmelerle çakışıyordu.
+
+## 2026-12-19 — FPS el kontrolünde kararlılık
+
+**Sorun (kullanıcı):** "stabil çalışmıyor". Tablette 12 s kayıt: 21 atışta 1 isabet, nişan 25–30° sıçrıyor, ADS kendi kendine açılıp kapanıyor.
+
+**Kök nedenler ve düzeltmeler**
+- Ten rengi yedeği nişanı sıçratıyordu → FPS'te kapalı (`tracker.allowSkin = false`); AR'da açık kalır.
+- Derinlik el dönünce kısalan kemiklerden hesaplanıyordu (0,29 → 0,54 m) → en az kısalan kemik esas, 5 sonuçluk medyan.
+- ADS eşik gürültüsü → histerezis (açılış 0,62, kapanış 0,38), kalibrasyonda en az %18 derinlik farkı.
+- Eli yüze çekmek görüntüde eli kaydırıp nişanı yere indiriyordu → kalibrasyon ADS konumunu da kaydediyor, nötr nokta ADS ilerlemesiyle kayıyor; el hareketi derinlikle ölçekleniyor.
+- Tek karelik parmak bükülmesi ateş ediyordu → iki ardışık sonuç gerekiyor.
+- Ani konum sıçraması ve yeniden bulunan elin ilk algısı → iki tutarlı sonuçla doğrulanıyor.
+- El kadrajdan taşınca kalibrasyonda ve oyunda uyarı; kalibrasyon önizlemesinde hedef alan çerçevesi.
+- Uzun takip kaybında dikey nişan yavaşça ufka dönüyor.
+- Eski kalibrasyonlar geçersiz sayılıyor (sürüm 3), yeniden kalibrasyon isteniyor.
+
+**Ölçüm (tablet, ön kamera, kullanıcı oynarken):** sabit elde nişan titremesi ±1–2°, ADS yalnızca istenince açılıyor, 45 s'de 7 atış.

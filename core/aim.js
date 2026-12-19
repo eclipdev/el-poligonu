@@ -11,13 +11,20 @@ export function defaultCalib(facing) {
 
 export class AimController {
   constructor() { this.reset(); }
-  reset() { this.yaw = 0; this.pitch = 0; this.body = 0; this.ads = 0; this.lost = 0; this.tx = 0; this.ty = 0; this.kick = 0; }
+  reset() { this.yaw = 0; this.pitch = 0; this.body = 0; this.ads = 0; this.adsOn = false; this.lost = 0; this.tx = 0; this.ty = 0; this.kick = 0; }
   // hand: takipçi çıktısı (video-normalize), mirror: ön kamera görüntüsü aynalı değilse true
   update(dt, hand, calib, S, mirror) {
     if (hand.present) {
       this.lost = 0;
-      let dx = (hand.x - calib.x0) * (mirror ? -1 : 1) * (S.invertX ? -1 : 1);
-      let dy = hand.y - calib.y0;
+      // ADS ilerlemesi (ham): eli yüze çekmek görüntüde eli de kaydırır; nötr nokta rahat konumdan ADS konumuna kayar
+      const span = calib.Dads - calib.D0;
+      const tRaw = Math.abs(span) > .01 ? clamp((hand.D - calib.D0) / span, 0, 1) : 0;
+      const cx = calib.x0 + ((calib.xa ?? calib.x0) - calib.x0) * tRaw;
+      const cy = calib.y0 + ((calib.ya ?? calib.y0) - calib.y0) * tRaw;
+      // kameraya yakın el aynı hareketle görüntüde daha çok yol alır: derinlikle ölçekle
+      const kd = clamp(hand.D / (calib.D0 + span * tRaw), .5, 2);
+      let dx = (hand.x - cx) * kd * (mirror ? -1 : 1) * (S.invertX ? -1 : 1);
+      let dy = (hand.y - cy) * kd;
       // ölü bölge: küçük titreşimler nişanı oynatmaz
       const m = Math.hypot(dx, dy), dz = S.dead;
       const k = m > dz ? (m - dz) / m : 0; dx *= k; dy *= k;
@@ -32,14 +39,18 @@ export class AimController {
       this.yaw += (-this.tx * MAX_YAW - this.yaw) * a;
       this.pitch += (-this.ty * MAX_PITCH - this.pitch) * a;
       // ADS: rahat derinlikten "yüze yakın" derinliğe doğru kademeli (iki yön de çalışır)
-      const span = calib.Dads - calib.D0;
       let t = Math.abs(span) > .01 ? (hand.D - calib.D0) / span : 0;
-      t = clamp((t - .15) / (.85 / S.adsSens), 0, 1);
-      this.ads += (t - this.ads) * (1 - Math.exp(-10 * dt));
+      t = clamp(t * S.adsSens, 0, 1.5);
+      // histerezis: ölçüm gürültüsü ADS'yi açıp kapatmasın
+      if (!this.adsOn && t > .62) this.adsOn = true;
+      else if (this.adsOn && t < .38) this.adsOn = false;
+      this.ads += ((this.adsOn ? 1 : 0) - this.ads) * (1 - Math.exp(-7 * dt));
     } else {
       // takip kaybı: son geçerli nişan korunur, ADS yavaşça bırakılır
       this.lost += dt;
-      if (this.lost > .6) this.ads += (0 - this.ads) * (1 - Math.exp(-3 * dt));
+      if (this.lost > .6) { this.adsOn = false; this.ads += (0 - this.ads) * (1 - Math.exp(-3 * dt)); }
+      // uzun kayıpta nişan tavana/yere takılı kalmasın: dikey açı yavaşça ufka döner
+      if (this.lost > 1.5) this.pitch += (0 - this.pitch) * (1 - Math.exp(-1.2 * dt));
     }
     // geri tepme tırmanışı yavaşça geri döner
     this.kick *= Math.exp(-6 * dt);
