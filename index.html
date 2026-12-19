@@ -35,6 +35,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #menu input[type=range]{width:160px}
 #status{margin-top:12px;font-size:14px;min-height:20px;opacity:.9}
 #credit{margin-top:14px;font-size:12px;opacity:.6}
+#zero{position:fixed;right:96px;bottom:max(14px,env(safe-area-inset-bottom));font:800 14px Rubik,sans-serif;background:#e8b04a;color:#15181c;border:0;border-radius:20px;padding:10px 14px;min-height:44px}
 #back{position:fixed;right:14px;bottom:max(14px,env(safe-area-inset-bottom));font:800 14px Rubik,sans-serif;background:#000a;color:#fff;border:0;border-radius:20px;padding:10px 14px;min-height:44px}
 .hide{display:none!important}
 </style>
@@ -51,6 +52,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 </div>
 <div id="ammo" class="hide"></div>
 <div id="tip" class="hide"></div>
+<button id="zero" class="hide">Nişanı sıfırla</button>
 <button id="back" class="hide">Menü</button>
 <div id="menu">
   <div>
@@ -243,6 +245,9 @@ const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 // ---------- el durumu ----------
 const hand = { seen: false, open: false, lost: 0, pts: null, w: null, aim: null, muzzle: null, bend: 0, td: 0, trig: false, dirZ: -1 };
 const tPos = new THREE.Vector3(), tQuat = new THREE.Quaternion(), mtx = new THREE.Matrix4();
+const qRaw = new THREE.Quaternion();
+let qOff = new THREE.Quaternion();
+try { const q = JSON.parse(localStorage.getItem('nisanAyari')); if (q) qOff.fromArray(q); } catch {}
 let Zs = 0, poseInit = false, bendRef = 30, thumbRef = .9, trigWas = true, openFrames = 0, recoil = 0, lastFire = 0;
 const ang = (a, b) => a.angleTo(b) * 180 / Math.PI;
 
@@ -272,7 +277,7 @@ function analyse(lm) {
   const fwd = w[9].clone().sub(w[0]).normalize();
   const up = w[5].clone().sub(w[17]); up.addScaledVector(fwd, -up.dot(fwd)).normalize();
   const side = new THREE.Vector3().crossVectors(fwd, up);
-  mtx.makeBasis(fwd, up, side); tQuat.setFromRotationMatrix(mtx);
+  mtx.makeBasis(fwd, up, side); qRaw.setFromRotationMatrix(mtx); tQuat.copy(qRaw).multiply(qOff);
   // konum: başparmak ile işaret parmağı arasındaki ağ
   tPos.copy(w[5]).lerp(w[2], .45).addScaledVector(up, .006);
   if (!poseInit) { holder.position.copy(tPos); holder.quaternion.copy(tQuat); poseInit = true; }
@@ -339,19 +344,32 @@ function updHud() {
 function startGame(free = false) {
   Object.assign(G, { on: true, free, score: 0, time: 60, lives: 3, ammo: MAXAMMO, combo: 0, targets: [], holes: [], parts: [], spawnT: free ? 1e9 : .8 });
   if (free) for (let i = 0; i < 3; i++) G.targets.push({ x: W * (.25 + i * .25), y: H * .32, r: Math.min(W, H) * .09, life: 1, max: 1e9, vx: 0, fixed: true });
-  ['hud', 'ammo', 'back'].forEach(i => $(i).classList.remove('hide')); $('menu').classList.add('hide');
+  ['hud', 'ammo', 'back', 'zero'].forEach(i => $(i).classList.remove('hide')); $('menu').classList.add('hide');
   $('lives').parentElement.style.visibility = free ? 'hidden' : '';
   updHud(); tip('Elini arka kameraya göster', 2.5);
 }
 
 function endGame(why) {
-  G.on = false; ['hud', 'ammo', 'tip', 'back'].forEach(i => $(i).classList.add('hide'));
+  G.on = false; ['hud', 'ammo', 'tip', 'back', 'zero'].forEach(i => $(i).classList.add('hide'));
   $('menu').classList.remove('hide');
   $('menu').querySelector('h1').innerHTML = why ? why + '<br><em>' + G.score + ' puan</em>' : 'El silahı <em>poligonu</em>';
   $('start').textContent = why ? 'Tekrar oyna' : 'Başla';
   $('status').textContent = '';
 }
 $('back').onclick = () => endGame('');
+// nişan sıfırlama: namlu ekranın ortasına baktığında elin duruşunu kaydeder
+let zeroT = 0;
+$('zero').onclick = () => { zeroT = 3.2; };
+function doZero() {
+  if (!hand.seen) { tip('El görünmüyor, tekrar dene'); return; }
+  const fwdD = new THREE.Vector3(0, 0, -15).sub(tPos).normalize();
+  const upD = new THREE.Vector3(0, 1, 0); upD.addScaledVector(fwdD, -upD.dot(fwdD)).normalize();
+  const m = new THREE.Matrix4().makeBasis(fwdD, upD, new THREE.Vector3().crossVectors(fwdD, upD));
+  const qD = new THREE.Quaternion().setFromRotationMatrix(m);
+  qOff = qRaw.clone().invert().multiply(qD);
+  try { localStorage.setItem('nisanAyari', JSON.stringify(qOff.toArray())); } catch {}
+  tip('Nişan sıfırlandı', 2);
+}
 
 // ---------- 2D çizim ----------
 function drawTarget(t) {
@@ -450,6 +468,12 @@ function loop(now) {
   if (G.on && tipT <= 0) {
     if (!hand.seen && video.srcObject) tip('Elini arka kameraya göster', .5);
     else if (armed && hand.dirZ > -.05) tip('Namluyu ileri, kameradan uzağa çevir', .5);
+  }
+  if (zeroT > 0) {
+    zeroT -= dt;
+    fx.strokeStyle = '#e8b04a'; fx.lineWidth = 2; fx.beginPath(); fx.arc(W / 2, H / 2, 18, 0, 7); fx.moveTo(W / 2 - 30, H / 2); fx.lineTo(W / 2 + 30, H / 2); fx.moveTo(W / 2, H / 2 - 30); fx.lineTo(W / 2, H / 2 + 30); fx.stroke();
+    tip('Gez ve arpacığı ortadaki işarete hizala: ' + Math.max(1, Math.ceil(zeroT - .2)), .2);
+    if (zeroT <= .2) { zeroT = 0; doZero(); }
   }
   G.flash = Math.max(0, G.flash - dt * 9);
   if (tipT > 0) { tipT -= dt; if (tipT <= 0) $('tip').classList.add('hide'); }
