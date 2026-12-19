@@ -8,9 +8,10 @@
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0}
-html,body{height:100%;background:#111;color:#fff;font-family:Rubik,system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none}
+html,body{height:100%;background:#2b0a3d;color:#fff;font-family:Rubik,system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none}
 video{position:fixed;opacity:0;pointer-events:none;width:1px;height:1px}
-canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#gl,#fg{pointer-events:none}
 #hud{position:fixed;inset:0;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) 14px 14px;display:flex;justify-content:space-between;align-items:flex-start;font-weight:800;text-shadow:0 2px 6px #000a}
 #hud .big{font-size:30px;line-height:1}
 #hud small{display:block;font-size:12px;font-weight:500;opacity:.85}
@@ -20,21 +21,24 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 #ammo i{width:12px;height:12px;border-radius:50%;background:#ffd23f;box-shadow:0 0 0 2px #0006}
 #ammo i.off{background:#fff3}
 #tip{position:fixed;left:50%;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 26px);transform:translateX(-50%);font-weight:500;font-size:15px;background:#000a;padding:6px 12px;border-radius:20px;white-space:nowrap;pointer-events:none}
-#menu{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,#ff5a1f 0,#c2185b 45%,#3a0d4f 100%);padding:20px;text-align:center}
+#menu{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,#ff5a1f 0,#c2185b 45%,#3a0d4f 100%);padding:20px;text-align:center;overflow:auto}
 #menu h1{font-size:clamp(34px,9vw,56px);line-height:1.02;font-weight:800}
-#menu p{max-width:420px;margin:14px auto;font-size:16px;line-height:1.5}
-#menu ol{text-align:left;max-width:360px;margin:16px auto;padding-left:22px;font-size:15px;line-height:1.6}
+#menu p{max-width:440px;margin:14px auto;font-size:16px;line-height:1.5}
+#menu ol{text-align:left;max-width:380px;margin:16px auto;padding-left:22px;font-size:15px;line-height:1.6}
 #menu button{font:800 20px Rubik,sans-serif;padding:14px 34px;border:0;border-radius:40px;background:#ffd23f;color:#2b0a3d;cursor:pointer;min-height:48px}
 #menu button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #menu .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px}
 #menu .ghost{background:#fff2;color:#fff;font-size:15px;padding:10px 18px}
 #status{margin-top:12px;font-size:14px;min-height:20px;opacity:.9}
+#back{position:fixed;right:14px;bottom:max(14px,env(safe-area-inset-bottom));font:800 14px Rubik,sans-serif;background:#0008;color:#fff;border:0;border-radius:20px;padding:10px 14px;min-height:44px}
 .hide{display:none!important}
 </style>
 </head>
 <body>
 <video id="cam" playsinline muted></video>
 <canvas id="cv"></canvas>
+<canvas id="gl"></canvas>
+<canvas id="fg"></canvas>
 <div id="hud" class="hide">
   <div><div class="big" id="score">0</div><small>puan</small></div>
   <div style="text-align:center"><div class="big" id="time">60</div><small>saniye</small></div>
@@ -42,10 +46,11 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 </div>
 <div id="ammo" class="hide"></div>
 <div id="tip" class="hide"></div>
+<button id="back" class="hide">Menü</button>
 <div id="menu">
   <div>
     <h1>El silahı<br>poligonu</h1>
-    <p>Elini tabancaya çevir, hedefleri vur. Kamera elini görür, eline boya tabancası oturtur.</p>
+    <p>Elini kameraya göster: avucuna bir boya tabancası oturur, parmakların kabzayı kavrar.</p>
     <ol>
       <li>İşaret parmağını ileri uzat, başparmağını yukarı kaldır, diğer parmakları kapat.</li>
       <li>Ateş etmek için başparmağını işaret parmağına indir.</li>
@@ -54,27 +59,79 @@ canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
     </ol>
     <div class="row">
       <button id="start">Başla</button>
+      <button id="free" class="ghost" style="font-size:17px">Sadece silahı dene</button>
     </div>
     <div class="row" style="margin-top:12px">
-      <button class="ghost" id="flip">Kamera: arka</button>
-      <button class="ghost" id="dbg">Eklem noktaları: kapalı</button>
-      <button class="ghost" id="mouseMode">Kamerasız dene (dokun/tıkla)</button>
+      <button class="ghost" id="flip">Kamera: ön</button>
+      <button class="ghost" id="dbgBtn">Eklem noktaları: kapalı</button>
+      <button class="ghost" id="mouseMode">Kamerasız dene</button>
     </div>
     <div id="status"></div>
   </div>
 </div>
 
 <script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 {
 const $ = id => document.getElementById(id);
-const cv = $('cv'), ctx = cv.getContext('2d'), video = $('cam');
+const cv = $('cv'), ctx = cv.getContext('2d'), fg = $('fg'), fx = fg.getContext('2d'), video = $('cam');
 let W = 0, H = 0, DPR = 1;
-const resize = () => { DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); };
+
+// ---------- 3D sahne ----------
+const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), alpha: true, antialias: true });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+const cam3 = new THREE.OrthographicCamera(0, 1, 0, -1, -5000, 5000);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x553344, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-300, 500, 900); scene.add(sun);
+const rim = new THREE.DirectionalLight(0xffd2a0, 1.0); rim.position.set(600, -200, -400); scene.add(rim);
+
+const resize = () => {
+  DPR = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth || innerWidth; H = cv.clientHeight || innerHeight;
+  for (const c of [cv, fg]) { c.width = W * DPR; c.height = H * DPR; }
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); fx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  renderer.setPixelRatio(DPR); renderer.setSize(W, H, false);
+  cam3.left = 0; cam3.right = W; cam3.top = 0; cam3.bottom = -H; cam3.updateProjectionMatrix();
+};
 addEventListener('resize', resize); resize();
 
-let facing = 'environment', showDbg = false, mirrored = false;
+// oyuncak boya tabancası: birim = el boyu. x ileri (namlu), y yukarı (başparmak tarafı), z yan
+function makeGun() {
+  const g = new THREE.Group();
+  const M = (c, r = .45, m = .1) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
+  const blue = M(0x2f80ed, .35), navy = M(0x1b2f57, .6), yellow = M(0xffcc22, .3), black = M(0x161616, .5, .3), orange = M(0xff5a1f, .25), clear = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .1, transparent: true, opacity: .35 });
+  const add = (geo, mat, x, y, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
+  const rbox = (w, h, d) => { const s = new THREE.Shape(), r = Math.min(w, h) * .25; s.moveTo(-w / 2 + r, -h / 2); s.lineTo(w / 2 - r, -h / 2); s.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r); s.lineTo(w / 2, h / 2 - r); s.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2); s.lineTo(-w / 2 + r, h / 2); s.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r); s.lineTo(-w / 2, -h / 2 + r); s.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2); const e = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelThickness: .02, bevelSize: .02, bevelSegments: 2 }); e.translate(0, 0, -d / 2); return e; };
+  // gövde
+  add(rbox(1.05, .34, .2), blue, .28, .2);
+  add(rbox(.9, .07, .14), black, .3, .41);
+  // namlu
+  add(new THREE.CylinderGeometry(.075, .075, .8, 20), yellow, 1.12, .25, 0, 0, 0, Math.PI / 2);
+  add(new THREE.CylinderGeometry(.095, .095, .08, 20), black, 1.53, .25, 0, 0, 0, Math.PI / 2);
+  add(new THREE.CylinderGeometry(.09, .09, .05, 20), black, .78, .25, 0, 0, 0, Math.PI / 2);
+  // nişangah
+  add(new THREE.BoxGeometry(.05, .09, .04), black, 1.42, .36);
+  // boya haznesi
+  const hop = add(new THREE.SphereGeometry(.26, 24, 16), clear, .12, .72); hop.scale.set(1.25, .95, .85);
+  add(new THREE.CylinderGeometry(.07, .09, .18, 16), black, .12, .5);
+  for (let i = 0; i < 7; i++) { const a = i * 2.4; add(new THREE.SphereGeometry(.07, 12, 8), [orange, yellow, M(0x7cff4f, .3)][i % 3], .12 + Math.cos(a) * .15, .68 + (i % 3) * .06, Math.sin(a) * .1); }
+  // kabza
+  add(rbox(.27, .82, .19), navy, -.1, -.3, 0, 0, 0, -.28);
+  for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(.04, .07, .2), black, .03 - i * .07 + .1, -.2 - i * .2, 0, 0, 0, -.28);
+  // tetik ve korkuluk
+  add(new THREE.TorusGeometry(.14, .025, 8, 20, Math.PI * 1.2), black, .22, .02, 0, 0, 0, Math.PI * 1.05);
+  add(new THREE.BoxGeometry(.035, .14, .04), black, .2, -.02, 0, 0, 0, .2);
+  // gaz tüpü (dipçik)
+  add(new THREE.CylinderGeometry(.1, .1, .45, 18), M(0xd9d9d9, .25, .7), -.5, .1, 0, 0, 0, Math.PI / 2);
+  add(new THREE.CylinderGeometry(.06, .1, .05, 18), black, -.75, .1, 0, 0, 0, Math.PI / 2);
+  return g;
+}
+const gun = makeGun(), gunHolder = new THREE.Group(); gunHolder.add(gun); scene.add(gunHolder); gunHolder.visible = false;
+const MUZZLE = new THREE.Vector3(1.58, .25, 0);
+
+let facing = 'user', showDbg = false, mirrored = false;
 $('flip').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; $('flip').textContent = 'Kamera: ' + (facing === 'environment' ? 'arka' : 'ön'); };
-$('dbg').onclick = () => { showDbg = !showDbg; $('dbg').textContent = 'Eklem noktaları: ' + (showDbg ? 'açık' : 'kapalı'); };
+$('dbgBtn').onclick = () => { showDbg = !showDbg; $('dbgBtn').textContent = 'Eklem noktaları: ' + (showDbg ? 'açık' : 'kapalı'); };
 
 // ---------- ses ----------
 let ac;
@@ -84,20 +141,20 @@ const beep = (f, d, type = 'square', vol = .15, slide = 0) => {
   g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + d);
   o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + d);
 };
-const sShot = () => { beep(220, .12, 'sawtooth', .2, 60); };
+const sShot = () => { beep(220, .12, 'sawtooth', .2, 60); beep(1200, .04, 'square', .05); };
 const sHit = () => { beep(660, .08, 'square', .15); setTimeout(() => beep(990, .1, 'square', .12), 60); };
 const sMiss = () => beep(140, .25, 'triangle', .2, 70);
 const sReload = () => { beep(400, .05); setTimeout(() => beep(600, .06), 90); };
 const sEmpty = () => beep(90, .05, 'square', .1);
+const unlockAudio = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch {} };
 
 // ---------- el takibi ----------
 let landmarker = null;
 async function loadModel() {
-  // MediaPipe wasm bazı tarayıcılarda global dbg arıyor
-  globalThis.dbg ??= (...a) => console.debug(...a);
+  // not: sayfada id="dbg" olan öğe olmamalı, MediaPipe global dbg'yi çağırıyor
   const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
   const files = await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
-  const opts = { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .5, minTrackingConfidence: .5 };
+  const opts = { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .4, minHandPresenceConfidence: .4, minTrackingConfidence: .4 };
   try { landmarker = await vision.HandLandmarker.createFromOptions(files, opts); }
   catch { opts.baseOptions.delegate = 'CPU'; landmarker = await vision.HandLandmarker.createFromOptions(files, opts); }
 }
@@ -110,40 +167,94 @@ async function startCam() {
   mirrored = set.facingMode ? set.facingMode === 'user' : facing === 'user';
 }
 
-// video -> ekran dönüşümü (cover)
+// video -> ekran (cover). z: MediaPipe'ta küçük = kameraya yakın
 let vs = 1, vox = 0, voy = 0;
 const fit = () => { const vw = video.videoWidth || 1, vh = video.videoHeight || 1; vs = Math.max(W / vw, H / vh); vox = (W - vw * vs) / 2; voy = (H - vh * vs) / 2; };
-const toScreen = p => { let x = p.x * video.videoWidth * vs + vox; if (mirrored) x = W - x; return { x, y: p.y * video.videoHeight * vs + voy }; };
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const toScreen = p => { let x = p.x * video.videoWidth * vs + vox; if (mirrored) x = W - x; return { x, y: p.y * video.videoHeight * vs + voy, z: p.z * video.videoWidth * vs }; };
+const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const V = p => new THREE.Vector3(p.x, -p.y, -p.z); // ekran -> three
 
-// ---------- hareket tanıma ----------
-const hand = { seen: false, gun: false, open: false, thumbDown: false, aim: { x: 0, y: 0 }, base: { x: 0, y: 0 }, ang: 0, size: 100, pts: null };
-let aimS = null, lastFire = 0, thumbWasDown = true, openFrames = 0;
+// ---------- el durumu ----------
+const hand = { seen: false, gun: false, open: false, thumbDown: false, idx: false, aim: { x: -99, y: -99 }, size: 100, pts: null, lost: 0 };
+let aimS = null, lastFire = 0, thumbWasDown = true, openFrames = 0, recoil = 0, thumbRef = .9;
+const tPos = new THREE.Vector3(), tQuat = new THREE.Quaternion(), mtx = new THREE.Matrix4();
+let tScale = 100, poseInit = false;
 
 function analyse(lm) {
   const P = lm.map(toScreen); hand.pts = P;
-  const size = dist(P[0], P[9]) || 1; hand.size = size;
-  const ext = (tip, pip) => dist(P[tip], P[0]) > dist(P[pip], P[0]) * 1.12;
+  const p = P.map(V);
+  const size = p[0].distanceTo(p[9]) || 1; hand.size = size;
+  const ext = (tip, pip) => p[tip].distanceTo(p[0]) > p[pip].distanceTo(p[0]) * 1.1;
   const idx = ext(8, 6), mid = ext(12, 10), ring = ext(16, 14), pink = ext(20, 18);
+  hand.idx = idx;
   hand.open = idx && mid && ring && pink;
   hand.gun = idx && !ring && !pink;
-  // başparmak ucunun işaret parmağı köküne/ortasına yakınlığı
-  const td = Math.min(dist(P[4], P[5]), dist(P[4], P[6])) / size;
-  hand.thumbDown = td < .42;
-  // nişan: parmak yönünde biraz ileri
-  const dx = P[8].x - P[5].x, dy = P[8].y - P[5].y;
-  hand.ang = Math.atan2(dy, dx);
-  const target = { x: P[8].x + dx * 1.6, y: P[8].y + dy * 1.6 };
-  // ateş anında nişan sıçramasın diye başparmak inikken nişanı dondur
+  // başparmak: ucu işaret parmağı köküne/orta boğumuna ne kadar yakın
+  const td = Math.min(p[4].distanceTo(p[5]), p[4].distanceTo(p[6])) / size;
+  if (!hand.thumbDown) thumbRef = Math.max(td, thumbRef * .995, .5); thumbRef = Math.min(thumbRef, 1.05); // açık başparmak referansı
+  hand.td = td; hand.thumbDown = hand.thumbDown ? td < thumbRef * .78 : td < thumbRef * .62;
+
+  // silah yönü: ileri = işaret parmağı (uzanmışsa), değilse elin ileri yönü
+  const fwd = p[8].clone().sub(p[5]).add(p[6].clone().sub(p[5]).multiplyScalar(1.5)); // parmak bükülse de yön sıçramasın
+  fwd.normalize();
+  // yukarı = serçe parmak kökünden işaret parmağı köküne (başparmak tarafı)
+  const up = p[5].clone().sub(p[17]); up.sub(fwd.clone().multiplyScalar(up.dot(fwd))).normalize();
+  if (up.y < -.15) up.negate(); // silah baş aşağı dönmesin
+  const side = new THREE.Vector3().crossVectors(fwd, up);
+  mtx.makeBasis(fwd, up, side); tQuat.setFromRotationMatrix(mtx);
+  // konum: namlu ekseni işaret parmağının biraz üstünde, kabza avuçta
+  const palm = p[5].clone().lerp(p[9], .35).lerp(p[0], .18);
+  tPos.copy(palm);
+  tScale = size;
+  if (!poseInit) { gunHolder.position.copy(tPos); gunHolder.quaternion.copy(tQuat); gunHolder.scale.setScalar(tScale); poseInit = true; }
+
+  // nişan noktası: namlunun ekranda baktığı yer
+  hand.fwd2 = { x: fwd.x, y: -fwd.y };
+}
+
+function placeGun(dt) {
+  const k = 1 - Math.pow(.0005, dt); // ~ kare hızından bağımsız yumuşatma
+  gunHolder.position.lerp(tPos, k);
+  gunHolder.quaternion.slerp(tQuat, k);
+  gunHolder.scale.setScalar(gunHolder.scale.x + (tScale - gunHolder.scale.x) * k);
+  // geri tepme
+  gun.position.set(-recoil * .18, 0, 0); gun.rotation.z = recoil * .35;
+  gunHolder.updateMatrixWorld(true);
+  const m = gun.localToWorld(MUZZLE.clone());
+  hand.muzzle = { x: m.x, y: -m.y };
+  const len = gunHolder.scale.x * 3.2;
+  const target = { x: m.x + hand.fwd2.x * len, y: m.y * -1 + hand.fwd2.y * len };
   if (!aimS) aimS = { ...target };
-  if (!hand.thumbDown) { aimS.x += (target.x - aimS.x) * .45; aimS.y += (target.y - aimS.y) * .45; }
+  if (!hand.thumbDown) { aimS.x += (target.x - aimS.x) * k; aimS.y += (target.y - aimS.y) * k; }
   aimS.x = Math.max(0, Math.min(W, aimS.x)); aimS.y = Math.max(0, Math.min(H, aimS.y));
-  hand.aim = aimS; hand.base = P[5];
+  hand.aim = aimS;
+}
+
+// ---------- parmakları kabzanın üstüne çiz ----------
+const FINGERS = [[9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20], [1, 2, 3, 4]];
+function drawFingers() {
+  const P = hand.pts, s = hand.size;
+  fx.save();
+  fx.lineCap = fx.lineJoin = 'round'; fx.strokeStyle = '#000';
+  fx.filter = 'blur(3px)';
+  for (const f of FINGERS) {
+    fx.lineWidth = s * (f[0] === 1 ? .24 : .2);
+    fx.beginPath(); f.forEach((i, n) => n ? fx.lineTo(P[i].x, P[i].y) : fx.moveTo(P[i].x, P[i].y)); fx.stroke();
+  }
+  // işaret parmağı tetikte değil, namlunun yanında: sadece uzanmamışsa üstte
+  if (!hand.idx) { fx.lineWidth = s * .2; fx.beginPath(); [5, 6, 7, 8].forEach((i, n) => n ? fx.lineTo(P[i].x, P[i].y) : fx.moveTo(P[i].x, P[i].y)); fx.stroke(); }
+  fx.filter = 'none';
+  fx.globalCompositeOperation = 'source-in';
+  fx.save(); if (mirrored) { fx.translate(W, 0); fx.scale(-1, 1); }
+  fx.drawImage(video, vox, voy, video.videoWidth * vs, video.videoHeight * vs);
+  fx.restore();
+  fx.restore();
+  fx.globalCompositeOperation = 'source-over';
 }
 
 // ---------- oyun ----------
 const MAXAMMO = 8;
-const G = { on: false, score: 0, time: 60, lives: 3, ammo: MAXAMMO, combo: 0, targets: [], splats: [], parts: [], spawnT: 0, flash: 0, t0: 0 };
+const G = { on: false, free: false, score: 0, time: 60, lives: 3, ammo: MAXAMMO, combo: 0, targets: [], splats: [], parts: [], balls: [], spawnT: 0, flash: 0 };
 const COLORS = ['#ff5a1f', '#ffd23f', '#21d4fd', '#7cff4f', '#ff3fa4'];
 
 function spawn() {
@@ -155,22 +266,28 @@ function spawn() {
 function fire() {
   const now = performance.now();
   if (now - lastFire < 220) return; lastFire = now;
-  if (G.ammo <= 0) { sEmpty(); tip('Şarjör boş: avucunu aç'); return; }
-  G.ammo--; G.flash = 1; sShot();
-  const a = hand.seen ? hand.aim : mouse;
-  let hit = null;
-  for (const t of G.targets) if (dist(a, t) < t.r * 1.1) { hit = t; break; }
-  const col = COLORS[Math.floor(Math.random() * COLORS.length)];
+  if (!G.free && G.ammo <= 0) { sEmpty(); tip('Şarjör boş: avucunu aç'); return; }
+  if (!G.free) G.ammo--;
+  G.flash = 1; recoil = 1; sShot(); navigator.vibrate?.(15);
+  const a = hand.seen ? { ...hand.aim } : { ...mouse };
+  const from = hand.seen && hand.muzzle ? { ...hand.muzzle } : { x: W / 2, y: H };
+  G.balls.push({ from, to: a, t: 0, col: COLORS[Math.floor(Math.random() * COLORS.length)] });
+  updHud();
+}
+
+function land(b) {
+  const a = b.to; let hit = null;
+  for (const t of G.targets) if (d2(a, t) < t.r * 1.15) { hit = t; break; }
   if (hit) {
     G.targets.splice(G.targets.indexOf(hit), 1);
     G.combo++; const pts = 100 + Math.round(100 * (1 - hit.life / hit.max)) + (G.combo - 1) * 25; G.score += pts;
-    G.splats.push({ x: hit.x, y: hit.y, r: hit.r * 1.3, col, a: 1, seed: Math.random() * 99 });
-    for (let i = 0; i < 18; i++) G.parts.push({ x: hit.x, y: hit.y, vx: (Math.random() - .5) * 600, vy: (Math.random() - .7) * 600, col, l: 1 });
+    G.splats.push({ x: hit.x, y: hit.y, r: hit.r * 1.3, col: b.col, a: 1, seed: Math.random() * 99 });
+    for (let i = 0; i < 18; i++) G.parts.push({ x: hit.x, y: hit.y, vx: (Math.random() - .5) * 600, vy: (Math.random() - .7) * 600, col: b.col, l: 1 });
     G.parts.push({ txt: '+' + pts, x: hit.x, y: hit.y - hit.r, vy: -60, l: 1, col: '#fff' });
     sHit(); navigator.vibrate?.(30);
   } else {
-    G.combo = 0;
-    G.splats.push({ x: a.x, y: a.y, r: 16, col, a: .8, seed: Math.random() * 99 });
+    if (!G.free) G.combo = 0;
+    G.splats.push({ x: a.x, y: a.y, r: 18, col: b.col, a: .85, seed: Math.random() * 99 });
   }
   updHud();
 }
@@ -181,39 +298,38 @@ let tipT = 0;
 function tip(s, sec = 1.6) { $('tip').textContent = s; $('tip').classList.remove('hide'); tipT = sec; }
 
 function updHud() {
-  $('score').textContent = G.score; $('time').textContent = Math.ceil(G.time);
+  $('score').textContent = G.score; $('time').textContent = G.free ? '∞' : Math.ceil(G.time);
   $('lives').innerHTML = [0, 1, 2].map(i => `<span class="${i < G.lives ? '' : 'off'}"></span>`).join('');
   $('combo').textContent = G.combo > 1 ? 'seri x' + G.combo : ' ';
-  $('ammo').innerHTML = Array.from({ length: MAXAMMO }, (_, i) => `<i class="${i < G.ammo ? '' : 'off'}"></i>`).join('');
+  $('ammo').innerHTML = G.free ? '' : Array.from({ length: MAXAMMO }, (_, i) => `<i class="${i < G.ammo ? '' : 'off'}"></i>`).join('');
 }
 
-function startGame() {
-  Object.assign(G, { on: true, score: 0, time: 60, lives: 3, ammo: MAXAMMO, combo: 0, targets: [], splats: [], parts: [], spawnT: .8 });
-  ['hud', 'ammo'].forEach(i => $(i).classList.remove('hide')); $('menu').classList.add('hide');
-  updHud(); tip('Elini kameraya göster', 2.5);
+function startGame(free = false) {
+  Object.assign(G, { on: true, free, score: 0, time: 60, lives: 3, ammo: MAXAMMO, combo: 0, targets: [], splats: [], parts: [], balls: [], spawnT: free ? 1e9 : .8 });
+  ['hud', 'ammo', 'back'].forEach(i => $(i).classList.remove('hide')); $('menu').classList.add('hide');
+  if (free) $('lives').parentElement.style.visibility = 'hidden'; else $('lives').parentElement.style.visibility = '';
+  updHud(); tip(free ? 'Elini göster, başparmakla ateş et' : 'Elini kameraya göster', 2.5);
 }
 
 function endGame(why) {
-  G.on = false; ['hud', 'ammo', 'tip'].forEach(i => $(i).classList.add('hide'));
+  G.on = false; ['hud', 'ammo', 'tip', 'back'].forEach(i => $(i).classList.add('hide'));
   $('menu').classList.remove('hide');
-  $('menu').querySelector('h1').innerHTML = why + '<br>' + G.score + ' puan';
-  $('start').textContent = 'Tekrar oyna';
+  $('menu').querySelector('h1').innerHTML = why ? why + '<br>' + G.score + ' puan' : 'El silahı<br>poligonu';
+  $('start').textContent = why ? 'Tekrar oyna' : 'Başla';
   $('status').textContent = '';
 }
+$('back').onclick = () => endGame('');
 
-// ---------- çizim ----------
-function poly(x, y, r, n, rot) { ctx.beginPath(); for (let i = 0; i < n; i++) { const a = rot + i / n * Math.PI * 2; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.closePath(); }
+// ---------- 2D çizim ----------
+function poly(c, x, y, r, n, rot) { c.beginPath(); for (let i = 0; i < n; i++) { const a = rot + i / n * Math.PI * 2; c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } c.closePath(); }
 
 function drawTarget(t) {
-  const k = Math.min(1, t.life / .25), left = 1 - t.life / t.max;
-  const r = t.r * k;
+  const k = Math.min(1, t.life / .25), left = 1 - t.life / t.max, r = t.r * k;
   ctx.save(); ctx.shadowColor = '#0008'; ctx.shadowBlur = 12;
-  poly(t.x, t.y, r, t.sides, t.rot); ctx.fillStyle = '#fff'; ctx.fill();
-  ctx.shadowBlur = 0;
-  poly(t.x, t.y, r * .72, t.sides, t.rot); ctx.fillStyle = '#e5243b'; ctx.fill();
-  poly(t.x, t.y, r * .46, t.sides, t.rot); ctx.fillStyle = '#fff'; ctx.fill();
-  poly(t.x, t.y, r * .22, t.sides, t.rot); ctx.fillStyle = '#e5243b'; ctx.fill();
-  // kalan süre halkası
+  poly(ctx, t.x, t.y, r, t.sides, t.rot); ctx.fillStyle = '#fff'; ctx.fill(); ctx.shadowBlur = 0;
+  poly(ctx, t.x, t.y, r * .72, t.sides, t.rot); ctx.fillStyle = '#e5243b'; ctx.fill();
+  poly(ctx, t.x, t.y, r * .46, t.sides, t.rot); ctx.fillStyle = '#fff'; ctx.fill();
+  poly(ctx, t.x, t.y, r * .22, t.sides, t.rot); ctx.fillStyle = '#e5243b'; ctx.fill();
   ctx.beginPath(); ctx.arc(t.x, t.y, r + 7, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2);
   ctx.strokeStyle = left < .3 ? '#ff3b3b' : '#ffd23f'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.stroke();
   ctx.restore();
@@ -227,41 +343,19 @@ function drawSplat(s) {
   ctx.restore();
 }
 
-// eldeki oyuncak boya tabancası
-function drawGun() {
-  const P = hand.pts, s = hand.size;
-  const b = { x: (P[5].x + P[9].x) / 2, y: (P[5].y + P[9].y) / 2 };
-  ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(hand.ang);
-  const L = s * 1.9, h = s * .42;
-  const flip = Math.cos(hand.ang) < 0 ? -1 : 1; ctx.scale(1, flip);
-  ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(2, s * .04); ctx.strokeStyle = '#1b1b1b';
-  // gövde
-  ctx.fillStyle = '#2f80ed'; ctx.beginPath(); ctx.roundRect(-s * .35, -h * .7, L * .75, h, h * .35); ctx.fill(); ctx.stroke();
-  // namlu
-  ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.roundRect(L * .35, -h * .55, L * .7, h * .5, h * .2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#1b1b1b'; ctx.beginPath(); ctx.roundRect(L * 1.02, -h * .58, h * .25, h * .56, 3); ctx.fill();
-  // boya haznesi (hopper)
-  ctx.fillStyle = '#ff5a1f'; ctx.beginPath(); ctx.ellipse(L * .1, -h * 1.05, h * .55, h * .48, 0, 0, 7); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#fff8'; ctx.beginPath(); ctx.arc(L * .02, -h * 1.15, h * .15, 0, 7); ctx.fill();
-  // kabza
-  ctx.fillStyle = '#244f8f'; ctx.beginPath(); ctx.moveTo(-s * .2, h * .2); ctx.lineTo(s * .25, h * .2); ctx.lineTo(s * .1, h * 1.3); ctx.lineTo(-s * .38, h * 1.2); ctx.closePath(); ctx.fill(); ctx.stroke();
-  // ağız ateşi
-  if (G.flash > 0) { ctx.globalAlpha = G.flash; ctx.fillStyle = '#fff3b0'; poly(L * 1.18, -h * .3, h * (.5 + G.flash * .6), 7, G.flash * 4); ctx.fill(); }
-  ctx.restore();
-}
-
-function drawCross(a, ready) {
-  ctx.save(); ctx.translate(a.x, a.y);
-  ctx.strokeStyle = ready ? '#ffd23f' : '#fff'; ctx.lineWidth = 3; ctx.shadowColor = '#000'; ctx.shadowBlur = 6;
-  ctx.beginPath(); ctx.arc(0, 0, 16, 0, 7); ctx.stroke();
-  for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.beginPath(); ctx.moveTo(x * 9, y * 9); ctx.lineTo(x * 24, y * 24); ctx.stroke(); }
-  ctx.restore();
+function drawCross(c, a, ready) {
+  c.save(); c.translate(a.x, a.y);
+  c.strokeStyle = ready ? '#ffd23f' : '#fff'; c.lineWidth = 3; c.shadowColor = '#000'; c.shadowBlur = 6;
+  c.beginPath(); c.arc(0, 0, 16, 0, 7); c.stroke();
+  for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { c.beginPath(); c.moveTo(x * 9, y * 9); c.lineTo(x * 24, y * 24); c.stroke(); }
+  c.restore();
 }
 
 function drawDbg() {
-  const P = hand.pts; ctx.fillStyle = '#0f0';
-  for (const p of P) { ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, 7); ctx.fill(); }
-  ctx.fillStyle = '#fff'; ctx.font = '13px Rubik'; ctx.fillText(`gun:${hand.gun} open:${hand.open} thumbDown:${hand.thumbDown}`, 12, H - 60);
+  const P = hand.pts; fx.fillStyle = '#0f0';
+  for (const p of P) { fx.beginPath(); fx.arc(p.x, p.y, 4, 0, 7); fx.fill(); }
+  fx.fillStyle = '#fff'; fx.font = '14px Rubik';
+  fx.fillText(`silah:${hand.gun} avuç:${hand.open} başparmak:${hand.thumbDown} (${hand.td?.toFixed(2)} / ref ${thumbRef.toFixed(2)})`, 12, H - 70);
 }
 
 // ---------- döngü ----------
@@ -274,22 +368,19 @@ let lastT = performance.now(), lastVid = -1;
 function loop(now) {
   const dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
   fit();
-  // kamera görüntüsü
   ctx.fillStyle = '#2b0a3d'; ctx.fillRect(0, 0, W, H);
   ctx.save(); if (mirrored) { ctx.translate(W, 0); ctx.scale(-1, 1); }
   if (video.readyState >= 2) ctx.drawImage(video, vox, voy, video.videoWidth * vs, video.videoHeight * vs);
   ctx.restore();
-  ctx.fillStyle = '#0003'; ctx.fillRect(0, 0, W, H);
 
-  // el
   if (landmarker && video.readyState >= 2 && video.currentTime !== lastVid) {
     lastVid = video.currentTime;
     const r = landmarker.detectForVideo(video, now);
-    hand.seen = !!(r.landmarks && r.landmarks.length);
-    if (hand.seen) analyse(r.landmarks[0]); else aimS = null;
+    if (r.landmarks && r.landmarks.length) { hand.seen = true; hand.lost = 0; analyse(r.landmarks[0]); }
+    else if (++hand.lost > 4) { hand.seen = false; aimS = null; poseInit = false; }
   }
 
-  if (G.on) {
+  if (G.on && !G.free) {
     G.time -= dt; $('time').textContent = Math.ceil(Math.max(0, G.time));
     if (G.time <= 0) { G.time = 0; endGame('Süre bitti'); }
     G.spawnT -= dt;
@@ -302,18 +393,24 @@ function loop(now) {
         updHud(); if (G.lives <= 0) { endGame('Canın bitti'); break; }
       }
     }
-    // hareketler
-    if (hand.seen) {
-      if (hand.gun) { if (hand.thumbDown && !thumbWasDown) fire(); thumbWasDown = hand.thumbDown; }
-      else thumbWasDown = true;
-      openFrames = hand.open ? openFrames + 1 : 0;
-      if (openFrames === 6) reload();
-    }
+  }
+  if (G.on && hand.seen) {
+    if (!hand.open) { if (hand.thumbDown && !thumbWasDown) fire(); thumbWasDown = hand.thumbDown; }
+    else thumbWasDown = true;
+    openFrames = hand.open ? openFrames + 1 : 0;
+    if (openFrames === 6 && !G.free) reload();
   }
 
   for (const s of G.splats) { s.a -= dt * .25; drawSplat(s); }
   G.splats = G.splats.filter(s => s.a > 0);
   G.targets.forEach(drawTarget);
+  for (const b of G.balls) {
+    b.t += dt / .14; const t = Math.min(1, b.t);
+    const x = b.from.x + (b.to.x - b.from.x) * t, y = b.from.y + (b.to.y - b.from.y) * t;
+    ctx.fillStyle = b.col; ctx.beginPath(); ctx.arc(x, y, 12 * (1 - t * .6), 0, 7); ctx.fill();
+    if (b.t >= 1) land(b);
+  }
+  G.balls = G.balls.filter(b => b.t < 1);
   for (const p of G.parts) {
     p.l -= dt * 1.4; p.x += (p.vx || 0) * dt; p.y += p.vy * dt; if (!p.txt) p.vy += 900 * dt;
     ctx.globalAlpha = Math.max(0, p.l);
@@ -322,37 +419,47 @@ function loop(now) {
   }
   ctx.globalAlpha = 1; G.parts = G.parts.filter(p => p.l > 0);
 
-  if (hand.seen) {
-    if (hand.gun || hand.thumbDown) drawGun();
-    if (G.on) drawCross(hand.aim, hand.gun);
-    if (showDbg) drawDbg();
-    if (G.on && !hand.gun && !hand.open && tipT <= 0) tip('Parmak tabanca yap', .5);
-  } else if (G.on) {
-    drawCross(mouse, false);
-    if (tipT <= 0 && video.srcObject) tip('Elini kameraya göster', .5);
+  // silah + parmaklar
+  fx.clearRect(0, 0, W, H);
+  const showGun = hand.seen && !hand.open;
+  gunHolder.visible = showGun;
+  if (showGun) { placeGun(dt); drawFingers(); }
+  recoil = Math.max(0, recoil - dt * 7);
+  renderer.render(scene, cam3);
+
+  if (showGun && G.flash > 0 && hand.muzzle) {
+    fx.save(); fx.globalAlpha = G.flash; fx.fillStyle = '#fff3b0';
+    poly(fx, hand.muzzle.x, hand.muzzle.y, hand.size * (.25 + G.flash * .3), 7, G.flash * 4); fx.fill(); fx.restore();
+  }
+  if (G.on) {
+    if (showGun) drawCross(fx, hand.aim, hand.gun);
+    else if (!hand.seen) drawCross(fx, mouse, false);
+  }
+  if (hand.seen && showDbg) drawDbg();
+  if (G.on && tipT <= 0) {
+    if (false) {}
+    else if (!hand.seen && video.srcObject) tip('Elini kameraya göster', .5);
   }
   G.flash = Math.max(0, G.flash - dt * 6);
   if (tipT > 0) { tipT -= dt; if (tipT <= 0) $('tip').classList.add('hide'); }
   requestAnimationFrame(loop);
 }
 
-$('start').onclick = async () => {
-  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch {}
+async function prepare() {
   const st = $('status');
-  try {
-    if (!video.srcObject || video.dataset.facing !== facing) { st.textContent = 'Kamera açılıyor...'; await startCam(); video.dataset.facing = facing; }
-    if (!landmarker) { st.textContent = 'El takibi modeli yükleniyor (ilk seferde birkaç saniye)...'; await loadModel(); }
-    startGame();
-  } catch (e) {
-    st.textContent = 'Kamera ya da model açılamadı: ' + (e.message || e) + '. Sayfa https üzerinden açılmalı ve kamera izni verilmeli.';
-  }
+  if (!video.srcObject || video.dataset.facing !== facing) { st.textContent = 'Kamera açılıyor...'; await startCam(); video.dataset.facing = facing; }
+  if (!landmarker) { st.textContent = 'El takibi modeli yükleniyor (ilk seferde birkaç saniye)...'; await loadModel(); }
+}
+const go = free => async () => {
+  unlockAudio();
+  try { await prepare(); startGame(free); }
+  catch (e) { $('status').textContent = 'Kamera ya da model açılamadı: ' + (e.message || e) + '. Sayfa https üzerinden açılmalı ve kamera izni verilmeli.'; }
 };
+$('start').onclick = go(false);
+$('free').onclick = go(true);
+$('mouseMode').onclick = () => { unlockAudio(); startGame(); tip('Tıkla: ateş, R: şarjör', 2.5); };
 
-$('mouseMode').onclick = () => {
-  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch {}
-  startGame(); tip('Tıkla: ateş, R: şarjör', 2.5);
-};
-
+window.__hand = hand; window.__gun = gunHolder; window.__T = THREE; // uzaktan hata ayıklama
 updHud();
 requestAnimationFrame(loop);
 }
