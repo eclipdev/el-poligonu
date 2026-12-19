@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>El silahı poligonu</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#111;color:#fff;font-family:Rubik,system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none}
+video{position:fixed;opacity:0;pointer-events:none;width:1px;height:1px}
+canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+#hud{position:fixed;inset:0;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) 14px 14px;display:flex;justify-content:space-between;align-items:flex-start;font-weight:800;text-shadow:0 2px 6px #000a}
+#hud .big{font-size:30px;line-height:1}
+#hud small{display:block;font-size:12px;font-weight:500;opacity:.85}
+#lives span{display:inline-block;width:18px;height:18px;border-radius:50%;background:#ff5a1f;margin-left:4px;box-shadow:0 0 0 2px #fff}
+#lives span.off{background:transparent}
+#ammo{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:5px;pointer-events:none}
+#ammo i{width:12px;height:12px;border-radius:50%;background:#ffd23f;box-shadow:0 0 0 2px #0006}
+#ammo i.off{background:#fff3}
+#tip{position:fixed;left:50%;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 26px);transform:translateX(-50%);font-weight:500;font-size:15px;background:#000a;padding:6px 12px;border-radius:20px;white-space:nowrap;pointer-events:none}
+#menu{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,#ff5a1f 0,#c2185b 45%,#3a0d4f 100%);padding:20px;text-align:center}
+#menu h1{font-size:clamp(34px,9vw,56px);line-height:1.02;font-weight:800}
+#menu p{max-width:420px;margin:14px auto;font-size:16px;line-height:1.5}
+#menu ol{text-align:left;max-width:360px;margin:16px auto;padding-left:22px;font-size:15px;line-height:1.6}
+#menu button{font:800 20px Rubik,sans-serif;padding:14px 34px;border:0;border-radius:40px;background:#ffd23f;color:#2b0a3d;cursor:pointer;min-height:48px}
+#menu button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#menu .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px}
+#menu .ghost{background:#fff2;color:#fff;font-size:15px;padding:10px 18px}
+#status{margin-top:12px;font-size:14px;min-height:20px;opacity:.9}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<video id="cam" playsinline muted></video>
+<canvas id="cv"></canvas>
+<div id="hud" class="hide">
+  <div><div class="big" id="score">0</div><small>puan</small></div>
+  <div style="text-align:center"><div class="big" id="time">60</div><small>saniye</small></div>
+  <div style="text-align:right"><div id="lives"></div><small id="combo">&nbsp;</small></div>
+</div>
+<div id="ammo" class="hide"></div>
+<div id="tip" class="hide"></div>
+<div id="menu">
+  <div>
+    <h1>El silahı<br>poligonu</h1>
+    <p>Elini tabancaya çevir, hedefleri vur. Kamera elini görür, eline boya tabancası oturtur.</p>
+    <ol>
+      <li>İşaret parmağını ileri uzat, başparmağını yukarı kaldır, diğer parmakları kapat.</li>
+      <li>Ateş etmek için başparmağını işaret parmağına indir.</li>
+      <li>Şarjör bitince avucunu aç: dolar.</li>
+      <li>Hedef kaçarsa can gider. 3 can, 60 saniye.</li>
+    </ol>
+    <div class="row">
+      <button id="start">Başla</button>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="ghost" id="flip">Kamera: arka</button>
+      <button class="ghost" id="dbg">Eklem noktaları: kapalı</button>
+      <button class="ghost" id="mouseMode">Kamerasız dene (dokun/tıkla)</button>
+    </div>
+    <div id="status"></div>
+  </div>
+</div>
+
+<script type="module">
+{
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d'), video = $('cam');
+let W = 0, H = 0, DPR = 1;
+const resize = () => { DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); };
+addEventListener('resize', resize); resize();
+
+let facing = 'environment', showDbg = false, mirrored = false;
+$('flip').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; $('flip').textContent = 'Kamera: ' + (facing === 'environment' ? 'arka' : 'ön'); };
+$('dbg').onclick = () => { showDbg = !showDbg; $('dbg').textContent = 'Eklem noktaları: ' + (showDbg ? 'açık' : 'kapalı'); };
+
+// ---------- ses ----------
+let ac;
+const beep = (f, d, type = 'square', vol = .15, slide = 0) => {
+  if (!ac) return; const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.value = f; if (slide) o.frequency.exponentialRampToValueAtTime(slide, ac.currentTime + d);
+  g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + d);
+  o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + d);
+};
+const sShot = () => { beep(220, .12, 'sawtooth', .2, 60); };
+const sHit = () => { beep(660, .08, 'square', .15); setTimeout(() => beep(990, .1, 'square', .12), 60); };
+const sMiss = () => beep(140, .25, 'triangle', .2, 70);
+const sReload = () => { beep(400, .05); setTimeout(() => beep(600, .06), 90); };
+const sEmpty = () => beep(90, .05, 'square', .1);
+
+// ---------- el takibi ----------
+let landmarker = null;
+async function loadModel() {
+  // MediaPipe wasm bazı tarayıcılarda global dbg arıyor
+  globalThis.dbg ??= (...a) => console.debug(...a);
+  const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+  const files = await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  const opts = { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .5, minTrackingConfidence: .5 };
+  try { landmarker = await vision.HandLandmarker.createFromOptions(files, opts); }
+  catch { opts.baseOptions.delegate = 'CPU'; landmarker = await vision.HandLandmarker.createFromOptions(files, opts); }
+}
+
+async function startCam() {
+  if (video.srcObject) video.srcObject.getTracks().forEach(t => t.stop());
+  const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  video.srcObject = s; await video.play();
+  const set = s.getVideoTracks()[0].getSettings();
+  mirrored = set.facingMode ? set.facingMode === 'user' : facing === 'user';
+}
+
+// video -> ekran dönüşümü (cover)
+let vs = 1, vox = 0, voy = 0;
+const fit = () => { const vw = video.videoWidth || 1, vh = video.videoHeight || 1; vs = Math.max(W / vw, H / vh); vox = (W - vw * vs) / 2; voy = (H - vh * vs) / 2; };
+const toScreen = p => { let x = p.x * video.videoWidth * vs + vox; if (mirrored) x = W - x; return { x, y: p.y * video.videoHeight * vs + voy }; };
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+// ---------- hareket tanıma ----------
+const hand = { seen: false, gun: false, open: false, thumbDown: false, aim: { x: 0, y: 0 }, base: { x: 0, y: 0 }, ang: 0, size: 100, pts: null };
+let aimS = null, lastFire = 0, thumbWasDown = true, openFrames = 0;
+
+function analyse(lm) {
+  const P = lm.map(toScreen); hand.pts = P;
+  const size = dist(P[0], P[9]) || 1; hand.size = size;
+  const ext = (tip, pip) => dist(P[tip], P[0]) > dist(P[pip], P[0]) * 1.12;
+  const idx = ext(8, 6), mid = ext(12, 10), ring = ext(16, 14), pink = ext(20, 18);
+  hand.open = idx && mid && ring && pink;
+  hand.gun = idx && !ring && !pink;
+  // başparmak ucunun işaret parmağı köküne/ortasına yakınlığı
+  const td = Math.min(dist(P[4], P[5]), dist(P[4], P[6])) / size;
+  hand.thumbDown = td < .42;
+  // nişan: parmak yönünde biraz ileri
+  const dx = P[8].x - P[5].x, dy = P[8].y - P[5].y;
+  hand.ang = Math.atan2(dy, dx);
+  const target = { x: P[8].x + dx * 1.6, y: P[8].y + dy * 1.6 };
+  // ateş anında nişan sıçramasın diye başparmak inikken nişanı dondur
+  if (!aimS) aimS = { ...target };
+  if (!hand.thumbDown) { aimS.x += (target.x - aimS.x) * .45; aimS.y += (target.y - aimS.y) * .45; }
+  aimS.x = Math.max(0, Math.min(W, aimS.x)); aimS.y = Math.max(0, Math.min(H, aimS.y));
+  hand.aim = aimS; hand.base = P[5];
+}
+
+// ---------- oyun ----------
+const MAXAMMO = 8;
+const G = { on: false, score: 0, time: 60, lives: 3, ammo: MAXAMMO, combo: 0, targets: [], splats: [], parts: [], spawnT: 0, flash: 0, t0: 0 };
+const COLORS = ['#ff5a1f', '#ffd23f', '#21d4fd', '#7cff4f', '#ff3fa4'];
+
+function spawn() {
+  const r = Math.max(34, Math.min(W, H) * (.07 + Math.random() * .05));
+  const moving = Math.random() < .45 + (60 - G.time) / 120;
+  G.targets.push({ x: r + Math.random() * (W - 2 * r), y: H * .18 + Math.random() * (H * .55), r, life: 0, max: 4.2 - Math.min(1.6, (60 - G.time) / 35), vx: moving ? (Math.random() < .5 ? -1 : 1) * (60 + Math.random() * 120) : 0, sides: 5 + Math.floor(Math.random() * 4), rot: Math.random() * 6 });
+}
+
+function fire() {
+  const now = performance.now();
+  if (now - lastFire < 220) return; lastFire = now;
+  if (G.ammo <= 0) { sEmpty(); tip('Şarjör boş: avucunu aç'); return; }
+  G.ammo--; G.flash = 1; sShot();
+  const a = hand.seen ? hand.aim : mouse;
+  let hit = null;
+  for (const t of G.targets) if (dist(a, t) < t.r * 1.1) { hit = t; break; }
+  const col = COLORS[Math.floor(Math.random() * COLORS.length)];
+  if (hit) {
+    G.targets.splice(G.targets.indexOf(hit), 1);
+    G.combo++; const pts = 100 + Math.round(100 * (1 - hit.life / hit.max)) + (G.combo - 1) * 25; G.score += pts;
+    G.splats.push({ x: hit.x, y: hit.y, r: hit.r * 1.3, col, a: 1, seed: Math.random() * 99 });
+    for (let i = 0; i < 18; i++) G.parts.push({ x: hit.x, y: hit.y, vx: (Math.random() - .5) * 600, vy: (Math.random() - .7) * 600, col, l: 1 });
+    G.parts.push({ txt: '+' + pts, x: hit.x, y: hit.y - hit.r, vy: -60, l: 1, col: '#fff' });
+    sHit(); navigator.vibrate?.(30);
+  } else {
+    G.combo = 0;
+    G.splats.push({ x: a.x, y: a.y, r: 16, col, a: .8, seed: Math.random() * 99 });
+  }
+  updHud();
+}
+
+function reload() { if (G.ammo === MAXAMMO) return; G.ammo = MAXAMMO; sReload(); tip('Doldu'); updHud(); }
+
+let tipT = 0;
+function tip(s, sec = 1.6) { $('tip').textContent = s; $('tip').classList.remove('hide'); tipT = sec; }
+
+function updHud() {
+  $('score').textContent = G.score; $('time').textContent = Math.ceil(G.time);
+  $('lives').innerHTML = [0, 1, 2].map(i => `<span class="${i < G.lives ? '' : 'off'}"></span>`).join('');
+  $('combo').textContent = G.combo > 1 ? 'seri x' + G.combo : ' ';
+  $('ammo').innerHTML = Array.from({ length: MAXAMMO }, (_, i) => `<i class="${i < G.ammo ? '' : 'off'}"></i>`).join('');
+}
+
+function startGame() {
+  Object.assign(G, { on: true, score: 0, time: 60, lives: 3, ammo: MAXAMMO, combo: 0, targets: [], splats: [], parts: [], spawnT: .8 });
+  ['hud', 'ammo'].forEach(i => $(i).classList.remove('hide')); $('menu').classList.add('hide');
+  updHud(); tip('Elini kameraya göster', 2.5);
+}
+
+function endGame(why) {
+  G.on = false; ['hud', 'ammo', 'tip'].forEach(i => $(i).classList.add('hide'));
+  $('menu').classList.remove('hide');
+  $('menu').querySelector('h1').innerHTML = why + '<br>' + G.score + ' puan';
+  $('start').textContent = 'Tekrar oyna';
+  $('status').textContent = '';
+}
+
+// ---------- çizim ----------
+function poly(x, y, r, n, rot) { ctx.beginPath(); for (let i = 0; i < n; i++) { const a = rot + i / n * Math.PI * 2; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.closePath(); }
+
+function drawTarget(t) {
+  const k = Math.min(1, t.life / .25), left = 1 - t.life / t.max;
+  const r = t.r * k;
+  ctx.save(); ctx.shadowColor = '#0008'; ctx.shadowBlur = 12;
+  poly(t.x, t.y, r, t.sides, t.rot); ctx.fillStyle = '#fff'; ctx.fill();
+  ctx.shadowBlur = 0;
+  poly(t.x, t.y, r * .72, t.sides, t.rot); ctx.fillStyle = '#e5243b'; ctx.fill();
+  poly(t.x, t.y, r * .46, t.sides, t.rot); ctx.fillStyle = '#fff'; ctx.fill();
+  poly(t.x, t.y, r * .22, t.sides, t.rot); ctx.fillStyle = '#e5243b'; ctx.fill();
+  // kalan süre halkası
+  ctx.beginPath(); ctx.arc(t.x, t.y, r + 7, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2);
+  ctx.strokeStyle = left < .3 ? '#ff3b3b' : '#ffd23f'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.stroke();
+  ctx.restore();
+}
+
+function drawSplat(s) {
+  ctx.save(); ctx.globalAlpha = s.a; ctx.fillStyle = s.col; ctx.beginPath();
+  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, rr = s.r * (.7 + .5 * Math.abs(Math.sin(s.seed + i * 1.7))); ctx.lineTo(s.x + Math.cos(a) * rr, s.y + Math.sin(a) * rr); }
+  ctx.fill();
+  for (let i = 0; i < 5; i++) { const a = s.seed + i * 1.3, d = s.r * (1.2 + (i % 3) * .3); ctx.beginPath(); ctx.arc(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, s.r * .12, 0, 7); ctx.fill(); }
+  ctx.restore();
+}
+
+// eldeki oyuncak boya tabancası
+function drawGun() {
+  const P = hand.pts, s = hand.size;
+  const b = { x: (P[5].x + P[9].x) / 2, y: (P[5].y + P[9].y) / 2 };
+  ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(hand.ang);
+  const L = s * 1.9, h = s * .42;
+  const flip = Math.cos(hand.ang) < 0 ? -1 : 1; ctx.scale(1, flip);
+  ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(2, s * .04); ctx.strokeStyle = '#1b1b1b';
+  // gövde
+  ctx.fillStyle = '#2f80ed'; ctx.beginPath(); ctx.roundRect(-s * .35, -h * .7, L * .75, h, h * .35); ctx.fill(); ctx.stroke();
+  // namlu
+  ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.roundRect(L * .35, -h * .55, L * .7, h * .5, h * .2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#1b1b1b'; ctx.beginPath(); ctx.roundRect(L * 1.02, -h * .58, h * .25, h * .56, 3); ctx.fill();
+  // boya haznesi (hopper)
+  ctx.fillStyle = '#ff5a1f'; ctx.beginPath(); ctx.ellipse(L * .1, -h * 1.05, h * .55, h * .48, 0, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fff8'; ctx.beginPath(); ctx.arc(L * .02, -h * 1.15, h * .15, 0, 7); ctx.fill();
+  // kabza
+  ctx.fillStyle = '#244f8f'; ctx.beginPath(); ctx.moveTo(-s * .2, h * .2); ctx.lineTo(s * .25, h * .2); ctx.lineTo(s * .1, h * 1.3); ctx.lineTo(-s * .38, h * 1.2); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // ağız ateşi
+  if (G.flash > 0) { ctx.globalAlpha = G.flash; ctx.fillStyle = '#fff3b0'; poly(L * 1.18, -h * .3, h * (.5 + G.flash * .6), 7, G.flash * 4); ctx.fill(); }
+  ctx.restore();
+}
+
+function drawCross(a, ready) {
+  ctx.save(); ctx.translate(a.x, a.y);
+  ctx.strokeStyle = ready ? '#ffd23f' : '#fff'; ctx.lineWidth = 3; ctx.shadowColor = '#000'; ctx.shadowBlur = 6;
+  ctx.beginPath(); ctx.arc(0, 0, 16, 0, 7); ctx.stroke();
+  for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.beginPath(); ctx.moveTo(x * 9, y * 9); ctx.lineTo(x * 24, y * 24); ctx.stroke(); }
+  ctx.restore();
+}
+
+function drawDbg() {
+  const P = hand.pts; ctx.fillStyle = '#0f0';
+  for (const p of P) { ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#fff'; ctx.font = '13px Rubik'; ctx.fillText(`gun:${hand.gun} open:${hand.open} thumbDown:${hand.thumbDown}`, 12, H - 60);
+}
+
+// ---------- döngü ----------
+const mouse = { x: -99, y: -99 };
+cv.addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+cv.addEventListener('pointerdown', e => { mouse.x = e.clientX; mouse.y = e.clientY; if (G.on) fire(); });
+addEventListener('keydown', e => { if (G.on && e.key === 'r') reload(); });
+
+let lastT = performance.now(), lastVid = -1;
+function loop(now) {
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
+  fit();
+  // kamera görüntüsü
+  ctx.fillStyle = '#2b0a3d'; ctx.fillRect(0, 0, W, H);
+  ctx.save(); if (mirrored) { ctx.translate(W, 0); ctx.scale(-1, 1); }
+  if (video.readyState >= 2) ctx.drawImage(video, vox, voy, video.videoWidth * vs, video.videoHeight * vs);
+  ctx.restore();
+  ctx.fillStyle = '#0003'; ctx.fillRect(0, 0, W, H);
+
+  // el
+  if (landmarker && video.readyState >= 2 && video.currentTime !== lastVid) {
+    lastVid = video.currentTime;
+    const r = landmarker.detectForVideo(video, now);
+    hand.seen = !!(r.landmarks && r.landmarks.length);
+    if (hand.seen) analyse(r.landmarks[0]); else aimS = null;
+  }
+
+  if (G.on) {
+    G.time -= dt; $('time').textContent = Math.ceil(Math.max(0, G.time));
+    if (G.time <= 0) { G.time = 0; endGame('Süre bitti'); }
+    G.spawnT -= dt;
+    if (G.spawnT <= 0 && G.targets.length < 4) { spawn(); G.spawnT = Math.max(.55, 1.4 - (60 - G.time) / 60); }
+    for (const t of [...G.targets]) {
+      t.life += dt; t.x += t.vx * dt; t.rot += dt * .6;
+      if (t.x < t.r || t.x > W - t.r) t.vx *= -1;
+      if (t.life > t.max) {
+        G.targets.splice(G.targets.indexOf(t), 1); G.lives--; G.combo = 0; sMiss(); navigator.vibrate?.([60, 40, 60]);
+        updHud(); if (G.lives <= 0) { endGame('Canın bitti'); break; }
+      }
+    }
+    // hareketler
+    if (hand.seen) {
+      if (hand.gun) { if (hand.thumbDown && !thumbWasDown) fire(); thumbWasDown = hand.thumbDown; }
+      else thumbWasDown = true;
+      openFrames = hand.open ? openFrames + 1 : 0;
+      if (openFrames === 6) reload();
+    }
+  }
+
+  for (const s of G.splats) { s.a -= dt * .25; drawSplat(s); }
+  G.splats = G.splats.filter(s => s.a > 0);
+  G.targets.forEach(drawTarget);
+  for (const p of G.parts) {
+    p.l -= dt * 1.4; p.x += (p.vx || 0) * dt; p.y += p.vy * dt; if (!p.txt) p.vy += 900 * dt;
+    ctx.globalAlpha = Math.max(0, p.l);
+    if (p.txt) { ctx.fillStyle = p.col; ctx.font = '800 24px Rubik'; ctx.textAlign = 'center'; ctx.fillText(p.txt, p.x, p.y); ctx.textAlign = 'start'; }
+    else { ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, 7); ctx.fill(); }
+  }
+  ctx.globalAlpha = 1; G.parts = G.parts.filter(p => p.l > 0);
+
+  if (hand.seen) {
+    if (hand.gun || hand.thumbDown) drawGun();
+    if (G.on) drawCross(hand.aim, hand.gun);
+    if (showDbg) drawDbg();
+    if (G.on && !hand.gun && !hand.open && tipT <= 0) tip('Parmak tabanca yap', .5);
+  } else if (G.on) {
+    drawCross(mouse, false);
+    if (tipT <= 0 && video.srcObject) tip('Elini kameraya göster', .5);
+  }
+  G.flash = Math.max(0, G.flash - dt * 6);
+  if (tipT > 0) { tipT -= dt; if (tipT <= 0) $('tip').classList.add('hide'); }
+  requestAnimationFrame(loop);
+}
+
+$('start').onclick = async () => {
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch {}
+  const st = $('status');
+  try {
+    if (!video.srcObject || video.dataset.facing !== facing) { st.textContent = 'Kamera açılıyor...'; await startCam(); video.dataset.facing = facing; }
+    if (!landmarker) { st.textContent = 'El takibi modeli yükleniyor (ilk seferde birkaç saniye)...'; await loadModel(); }
+    startGame();
+  } catch (e) {
+    st.textContent = 'Kamera ya da model açılamadı: ' + (e.message || e) + '. Sayfa https üzerinden açılmalı ve kamera izni verilmeli.';
+  }
+};
+
+$('mouseMode').onclick = () => {
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch {}
+  startGame(); tip('Tıkla: ateş, R: şarjör', 2.5);
+};
+
+updHud();
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
